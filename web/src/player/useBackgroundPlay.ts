@@ -69,19 +69,13 @@ export function useBackgroundPlay(
       if (unlocked && Date.now() - userAt < 1000) audio.pause()
     }
     const onEnded = () => { audio.pause() }
-    // 影片跳轉時先停住聲音：iPhone 影片倒轉可能要一兩秒才跳好，聲音若照播，會先在新位置播一段、
-    // 影片跳好後又被拉回重播。停住期間影片暫時不靜音，跳好後影片先出聲，聲音接上再換回來
-    let heldForSeek = false
-    const onSeeking = () => {
-      if (!unlocked || hidden() || audio.paused) return
-      heldForSeek = true
-      audio.pause()
-    }
+    // 影片跳轉時先把聲音靜音：iPhone 影片倒轉可能要一兩秒才跳好，聲音照播會先在新位置播一段、
+    // 影片跳好後又被拉回重播。不能暫停聲音：iPhone 只准在手指點下去那一刻開始播，跳好後叫不動（實機量過）
+    const onSeeking = () => { if (unlocked && !hidden() && !audio.paused) audio.muted = true }
     const onSeeked = () => {
       if (!unlocked || hidden()) return
       audio.currentTime = v.currentTime
-      if (heldForSeek && !v.paused) void audio.play().catch(() => {})
-      heldForSeek = false
+      audio.muted = false
     }
     const onRate = () => { if (unlocked) audio.playbackRate = v.playbackRate }
     // 影片正在跳轉或還在等資料時不校正：回前景時影片剛跳到聲音的位置、還沒追上，拉回聲音會讓同一段重播
@@ -91,6 +85,8 @@ export function useBackgroundPlay(
     }
     const visibility = () => {
       log(hidden() ? t().logHidden : t().logVisible, v, audio)
+      // 跳轉到一半進背景，影片不會跳完：聲音不能一直靜音
+      if (hidden()) audio.muted = false
       if (!unlocked || hidden()) return
       // 回到畫面：影片跳到聲音播到的位置
       v.currentTime = audio.currentTime
