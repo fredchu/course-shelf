@@ -1,11 +1,13 @@
 # 更新紀錄 Changelog
 
-## 未發布 Unreleased
+## 0.3.1 - 2026-12-11
 
-- 撤回 0.3.0 的「背景切回來跳回原位」修正，以及之後幾次影音對齊的調整：在 iPhone 實機上讓聲音不停重跳、斷斷續續。聲音與畫面的對齊回到 0.2.0 的做法，AirPods 點兩下／三下保留。
-  Reverted the 0.3.0 fix for jumping back after returning from the background, and the later audio/video alignment changes: on a real iPhone they made the audio re-seek constantly and stutter. Alignment is back to the 0.2.0 behaviour; the AirPods double/triple-press mapping stays.
-- 修正手機倒轉、快轉時聲音先在新位置跑一段、再被拉回重播：影片跳轉中先把聲音靜音，跳好後對齊一次才開聲音。
-  Fixed audio running ahead at the new position and then replaying when seeking on a phone: audio is muted while the video seeks and unmuted once both are aligned.
+### 修正 Fixes
+
+- iPhone 上聲音不停重跳、斷斷續續、跟不上畫面：0.3.0 的「背景切回來」修正會讓聲音和影片互相追趕。改成切回來時影片直接跳到聲音的位置，只跳一次。
+  On iPhone the audio kept re-seeking, stuttered and fell behind the picture: the 0.3.0 background-return fix made audio and video chase each other. Returning now moves the video to the audio position once.
+- 手機倒轉、快轉時，聲音會先在新位置跑一段、再被拉回重播：影片跳轉中先把聲音靜音，跳好後對齊一次才開聲音。
+  When seeking on a phone, audio ran ahead at the new position and then replayed: audio is now muted while the video seeks and unmuted once both are aligned.
 
 ## 0.3.0 - 2026-12-11
 
