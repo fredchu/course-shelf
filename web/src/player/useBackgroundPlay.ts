@@ -48,35 +48,7 @@ export function useBackgroundPlay(
     const syncMute = () => { if (dual && !hidden()) v.muted = unlocked && !audio.paused }
     const follow = () => {
       if (Math.abs(audio.currentTime - v.currentTime) > 0.3) audio.currentTime = v.currentTime
-      settle()
-    }
-    // 跳轉後兩邊重新開始播的時間點不同，常差零點幾秒，嘴形就對不上。
-    // 小落差不跳（跳一次又要重新緩衝，會再差一次），改讓聲音快或慢一成慢慢追上；差超過一秒才直接跳。
-    // iPhone 每改一次聲音速度都可能斷一下，回報的影片時間又有約 0.1 秒的誤差：
-    // 落差連續約一秒都超過 0.2 秒才開始調，追到 0.05 秒內或追過頭才恢復，一次落差只改兩次速度
-    let nudging = 0 // 0＝沒在調；1＝聲音超前、放慢中；-1＝聲音落後、加快中
-    let drifting = 0
-    const settle = () => { nudging = 0; drifting = 0; audio.playbackRate = v.playbackRate }
-    const nudge = () => {
-      const diff = audio.currentTime - v.currentTime
-      if (Math.abs(diff) > 1) { audio.currentTime = v.currentTime; settle(); return }
-      if (nudging) {
-        if (Math.abs(diff) < 0.05 || Math.sign(diff) !== nudging) settle()
-        return
-      }
-      drifting = Math.abs(diff) > 0.2 ? drifting + 1 : 0
-      if (drifting < 4) return
-      nudging = Math.sign(diff)
-      audio.playbackRate = v.playbackRate * (nudging > 0 ? 0.9 : 1.1)
-    }
-
-    // 從背景回來、影片還沒追上聲音之前為 true。這段期間只准影片追聲音，不准聲音追影片：
-    // 背景時影片停在進入背景那一刻，回前景時影片可能先開始播、或先觸發校正，會把聲音拉回那一刻
-    let resync = false
-    const catchUp = () => {
-      if (Math.abs(v.currentTime - audio.currentTime) <= 1) { resync = false; return true }
-      if (!v.seeking) v.currentTime = audio.currentTime
-      return false
+      audio.playbackRate = v.playbackRate
     }
 
     const unlock = () => {
@@ -88,7 +60,6 @@ export function useBackgroundPlay(
     }
     const onPlaying = () => {
       if (!unlocked || hidden()) return
-      if (resync && !catchUp()) return
       follow()
       void audio.play().catch(() => {})
     }
@@ -98,29 +69,18 @@ export function useBackgroundPlay(
       if (unlocked && Date.now() - userAt < 1000) audio.pause()
     }
     const onEnded = () => { audio.pause() }
-    const onSeeked = () => {
-      if (!unlocked || hidden()) return
-      // 影片跳完就換聲音對齊影片，不再叫影片追聲音：iPhone 影片跳一次要一兩秒，
-      // 跳完聲音又往前走了，一直追會讓影片不停跳轉、永遠對不上（聲音退回一兩秒沒關係）
-      resync = false
-      audio.currentTime = v.currentTime
-    }
-    const onMeta = () => { if (unlocked && resync && !hidden()) catchUp() }
-    const onRate = () => { if (unlocked) settle() }
+    const onSeeked = () => { if (unlocked && !hidden()) audio.currentTime = v.currentTime }
+    const onRate = () => { if (unlocked) audio.playbackRate = v.playbackRate }
     // 影片正在跳轉或還在等資料時不校正：回前景時影片剛跳到聲音的位置、還沒追上，拉回聲音會讓同一段重播
     const onDrift = () => {
-      if (!unlocked || hidden()) return
-      if (resync) { catchUp(); return }
-      if (v.paused || audio.paused || v.seeking || v.readyState < 3) return
-      nudge()
+      if (!unlocked || hidden() || v.paused || audio.paused || v.seeking || v.readyState < 3) return
+      if (Math.abs(audio.currentTime - v.currentTime) > 0.5) audio.currentTime = v.currentTime
     }
     const visibility = () => {
       log(hidden() ? t().logHidden : t().logVisible, v, audio)
-      if (!unlocked) return
-      if (hidden()) { resync = true; return }
-      // 回到畫面：影片跳到聲音播到的位置。影片資料可能被系統清掉，這一跳不一定成功，
-      // 之後影片的每個事件都會再追一次，直到兩邊差不到一秒
-      catchUp()
+      if (!unlocked || hidden()) return
+      // 回到畫面：影片跳到聲音播到的位置
+      v.currentTime = audio.currentTime
       if (!audio.paused) void v.play().catch(() => {})
       syncMute()
     }
@@ -155,7 +115,6 @@ export function useBackgroundPlay(
     v.addEventListener('pause', onPause)
     v.addEventListener('ended', onEnded)
     v.addEventListener('seeked', onSeeked)
-    v.addEventListener('loadedmetadata', onMeta)
     v.addEventListener('ratechange', onRate)
     v.addEventListener('timeupdate', onDrift)
     audio.addEventListener('timeupdate', onAudioTime)
@@ -166,12 +125,7 @@ export function useBackgroundPlay(
     const session = 'mediaSession' in navigator ? navigator.mediaSession : null
     const clamp = (t: number) => Math.min(Math.max(0, t), Number.isFinite(v.duration) ? v.duration - 0.5 : t)
     const seekBoth = (t: number) => { const to = clamp(t); audio.currentTime = to; v.currentTime = to }
-    // 背景時只有聲音在走，兩邊一起跳；畫面開著時跟畫面上的快轉鍵走同一條路：只跳影片，聲音等影片跳好再跟上
-    const background = () => unlocked && hidden()
-    const skip = (s: number) => {
-      log(t().logLockSkip(s), v, audio)
-      if (background()) seekBoth(audio.currentTime + s); else jump(s)
-    }
+    const now = () => (unlocked && hidden() ? audio.currentTime : v.currentTime)
     if (session) {
       session.metadata = new MediaMetadata({
         title: video.title, artist: video.course_title, album: '課架',
@@ -181,9 +135,9 @@ export function useBackgroundPlay(
         ['play', () => { log(t().logLockPlay, v, audio); if (unlocked) void audio.play().catch(() => {}); if (!unlocked || !hidden()) void v.play().catch(() => {}) }],
         ['pause', () => { log(t().logLockPause, v, audio); touched(); audio.pause(); v.pause() }],
         // AirPods 點兩下／三下只送「下一首／上一首」，照並讀 Tandem 改成快轉 30／倒轉 15 秒
-        ['previoustrack', () => skip(-15)],
-        ['nexttrack', () => skip(30)],
-        ['seekto', d => { if (d.seekTime == null) return; if (background()) seekBoth(d.seekTime); else v.currentTime = clamp(d.seekTime) }],
+        ['previoustrack', () => unlocked ? seekBoth(now() - 15) : jump(-15)],
+        ['nexttrack', () => unlocked ? seekBoth(now() + 30) : jump(30)],
+        ['seekto', d => { if (d.seekTime != null) seekBoth(d.seekTime) }],
       ]
       for (const [action, handler] of handlers) {
         try { session.setActionHandler(action, handler) } catch { /* 這個瀏覽器不支援這個動作 */ }
@@ -203,7 +157,6 @@ export function useBackgroundPlay(
       v.removeEventListener('pause', onPause)
       v.removeEventListener('ended', onEnded)
       v.removeEventListener('seeked', onSeeked)
-      v.removeEventListener('loadedmetadata', onMeta)
       v.removeEventListener('ratechange', onRate)
       v.removeEventListener('timeupdate', onDrift)
       audio.removeEventListener('timeupdate', onAudioTime)

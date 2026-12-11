@@ -2,12 +2,8 @@
 
 ## 未發布 Unreleased
 
-- 修正：手機用耳機快轉、倒轉後，聲音和畫面常差零點幾秒。畫面開著時耳機跳轉改走畫面按鈕同一條路；一秒內的落差改成微調聲音速度慢慢追上。
-  Fix: after skipping with headphones on a phone, sound and picture often drifted a few tenths of a second apart. With the screen on, headphone skips now take the same path as the on-screen buttons, and drifts under a second are closed by nudging the audio speed.
-- 修正：上一項的速度微調在 iPhone 上讓聲音斷斷續續。現在落差要持續約一秒、超過 0.2 秒才調，一次落差只改兩次速度。
-  Fix: the speed nudging above made audio choppy on iPhone. It now waits for a drift over 0.2 s lasting about a second, and changes speed only twice per drift.
-- 修正：從背景切回來後，iPhone 影片一直追聲音、不停跳轉，聲音和畫面完全對不上。現在影片只往聲音的位置跳一次，跳完由聲音對齊影片。
-  Fix: after returning from the background, the iPhone video kept seeking after the audio and never caught up. The video now seeks to the audio once, then the audio aligns to the video.
+- 撤回 0.3.0 的「背景切回來跳回原位」修正，以及之後幾次影音對齊的調整：在 iPhone 實機上讓聲音不停重跳、斷斷續續。聲音與畫面的對齊回到 0.2.0 的做法，AirPods 點兩下／三下保留。
+  Reverted the 0.3.0 fix for jumping back after returning from the background, and the later audio/video alignment changes: on a real iPhone they made the audio re-seek constantly and stutter. Alignment is back to the 0.2.0 behaviour; the AirPods double/triple-press mapping stays.
 
 ## 0.3.0 - 2026-12-11
 
