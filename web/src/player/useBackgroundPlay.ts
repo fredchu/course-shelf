@@ -93,7 +93,8 @@ export function useBackgroundPlay(
     const onRate = () => { if (unlocked) audio.playbackRate = v.playbackRate }
     // 影片正在跳轉或還在等資料時不校正：回前景時影片剛跳到聲音的位置、還沒追上，拉回聲音會讓同一段重播
     const onDrift = () => {
-      if (!unlocked || hidden() || v.paused || audio.paused || v.seeking || v.readyState < 3) return
+      // 跳轉中不校正：影片跳好時，瀏覽器先發 timeupdate 才發 seeked，這裡會搶先把先走的聲音拉回去（實機量過）
+      if (!unlocked || hidden() || leading || chasing || v.paused || audio.paused || v.seeking || v.readyState < 3) return
       if (Math.abs(audio.currentTime - v.currentTime) > 0.5) audio.currentTime = v.currentTime
     }
     const visibility = () => {
