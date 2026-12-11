@@ -22,6 +22,25 @@ def roots(tmp_path):
     return shelf, courses
 
 
+def test_default_units_are_locale_maps():
+    assert [g['unit'] for g in load_settings(None)['groups']] == [
+        {'zh-TW': '集', 'en': 'episodes'},
+        {'zh-TW': '堂', 'en': 'lessons'},
+        {'zh-TW': '場', 'en': 'talks'},
+    ]
+
+
+def test_load_settings_accepts_unit_maps_and_legacy_strings(tmp_path):
+    config = tmp_path / 'shelf.json'
+    groups = [
+        {'id': 'series', 'unit': {'zh-TW': '集', 'en': 'episodes'}, 'default': True},
+        {'id': 'legacy', 'unit': '堂'},
+        {'id': 'no-unit'},
+    ]
+    config.write_text(json.dumps({'groups': groups}), encoding='utf-8')
+    assert load_settings(str(config))['groups'] == groups
+
+
 def test_parse_chapters():
     assert parse_chapters(CHAPTERS) == [
         ('CH0 前言', [('0-1', '水彩入門：從一枝筆開始', '00:11:06')]),

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { api, media, type Progress, type VideoDetail, type VideoOut } from './api'
 import { pickLatest } from './player/resume'
+import { t } from './i18n'
 
 export type Saved = { id: string; title: string; course: string; course_title: string; bytes: number; savedAt: number; hasSub: boolean }
 export type QueuedProgress = Progress & { id: string }
@@ -50,10 +51,10 @@ async function clearVideo(id: string) {
   const next = { ...snapshot() }; delete next[id]; publish(next)
 }
 function spaceError(free: number, size: number) {
-  return new Error(`空間不夠：還要 ${Math.max(1, Math.ceil((size * 1.1 - free) / 1e6))} MB`)
+  return new Error(t().spaceNeeded(Math.max(1, Math.ceil((size * 1.1 - free) / 1e6))))
 }
 export async function saveVideo(v: VideoOut, onProgress: (done: number, total: number) => void): Promise<void> {
-  if (!offlineSupported) throw new Error('這個瀏覽器不能存影片')
+  if (!offlineSupported) throw new Error(t().downloadUnsupported)
   return exclusive(v.id, async () => {
     if (snapshot()[v.id] && await localSrc(v.id)) return
     await clearVideo(v.id) // 舊格式（整支一份）或存到一半的殘留先清掉
@@ -64,7 +65,7 @@ export async function saveVideo(v: VideoOut, onProgress: (done: number, total: n
         await Promise.race([
           navigator.serviceWorker.ready,
           new Promise<never>((_, reject) => {
-            readyTimer = setTimeout(() => reject(new Error('離線功能還沒準備好，請重新整理頁面再試')), 10000)
+            readyTimer = setTimeout(() => reject(new Error(t().offlineNotReady)), 10000)
           }),
         ])
       } finally { clearTimeout(readyTimer) }
@@ -91,7 +92,7 @@ export async function saveVideo(v: VideoOut, onProgress: (done: number, total: n
         const beforeDone = done, beforeTotal = total
         try {
           const res = await fetch(asset.url, { signal: controller.signal })
-          if (!res.ok || !res.body) throw new Error(`下載失敗（${res.status}）`)
+          if (!res.ok || !res.body) throw new Error(t().downloadFailed(res.status))
           // fetch 會自動解壓；壓縮回應的 Content-Length 不是讀到的位元組數。
           const encoded = res.headers.has('content-encoding')
           const length = encoded ? 0 : Number(res.headers.get('content-length')) || 0
@@ -125,7 +126,7 @@ export async function saveVideo(v: VideoOut, onProgress: (done: number, total: n
           } else {
             await cache.put(path(v.id, asset.name), new Response(stream, { headers }))
           }
-          if (length && assetBytes !== length) throw new Error('下載中斷，請重新下載')
+          if (length && assetBytes !== length) throw new Error(t().downloadInterrupted)
         } catch (error) {
           if (asset.name !== 'poster.jpg') throw error
           await cache.delete(path(v.id, asset.name)).catch(() => false)

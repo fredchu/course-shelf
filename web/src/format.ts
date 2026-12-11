@@ -1,3 +1,5 @@
+import { t } from './i18n'
+
 // 秒數 → 1:09:57／42:13
 export function clock(sec: number): string {
   if (!isFinite(sec) || sec <= 0) return '0:00'
@@ -9,8 +11,8 @@ export function clock(sec: number): string {
 // 剩下幾分鐘，給「剩 27 分」用
 export function remaining(position: number, length: number): string {
   const left = Math.max(0, length - position)
-  if (left >= 3600) return `${Math.floor(left / 3600)} 小時 ${Math.round((left % 3600) / 60)} 分`
-  return `${Math.max(1, Math.round(left / 60))} 分`
+  if (left >= 3600) return t().hoursMinutes(Math.floor(left / 3600), Math.round((left % 3600) / 60))
+  return t().minutes(Math.max(1, Math.round(left / 60)))
 }
 
 export function percent(position: number, length: number): number {

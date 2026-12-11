@@ -2,15 +2,17 @@ import { Check, Download, LoaderCircle } from 'lucide-react'
 import { useState } from 'react'
 import type { VideoOut } from '../api'
 import { offlineSupported, saveVideo, useSaved } from '../offline'
+import { useT } from '../i18n'
 
 export function SaveButton({ video, className = 'btn btn-ghost' }: { video: VideoOut; className?: string }) {
+  const messages = useT()
   const saved = useSaved()[video.id]
   const [busy, setBusy] = useState<{ done: number; total: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   if (!offlineSupported) return null
   if (saved) {
-    return <span className={`${className} is-saved`} aria-disabled><Check size={16} aria-hidden />已下載</span>
+    return <span className={`${className} is-saved`} aria-disabled><Check size={16} aria-hidden />{messages.saved}</span>
   }
   const start = async () => {
     setError(null)
@@ -28,7 +30,7 @@ export function SaveButton({ video, className = 'btn btn-ghost' }: { video: Vide
     <span className="save">
       <button type="button" className={className} onClick={start} disabled={!!busy}>
         {busy ? <LoaderCircle size={16} className="spin" aria-hidden /> : <Download size={16} aria-hidden />}
-        {busy ? `下載中 ${pct}%` : '下載'}
+        {busy ? messages.downloading(pct) : messages.download}
       </button>
       {error && <span className="save-error" role="alert">{error}</span>}
     </span>

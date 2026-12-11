@@ -15,9 +15,9 @@ DEFAULT_SETTINGS = {
     'labels': {},
     # 課程分類：列的順序就是首頁排序；prefix／ids 決定哪些課歸這類，default 收其他的課
     'groups': [
-        {'id': 'series', 'unit': '集', 'default': True},
-        {'id': 'sat', 'unit': '堂'},
-        {'id': 'talks', 'unit': '場', 'ids': ['talks']},
+        {'id': 'series', 'unit': {'zh-TW': '集', 'en': 'episodes'}, 'default': True},
+        {'id': 'sat', 'unit': {'zh-TW': '堂', 'en': 'lessons'}},
+        {'id': 'talks', 'unit': {'zh-TW': '場', 'en': 'talks'}, 'ids': ['talks']},
     ],
     # 第二種資料夾排法：一門課一個資料夾，用章節清單列堂次，{n} 是堂號。設成 null 就不讀
     'chapter_layout': {

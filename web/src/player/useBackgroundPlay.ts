@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 import type { VideoDetail } from '../api'
+import { t } from '../i18n'
 
 // 背景播放紀錄：播放頁快捷鍵說明下面的開關打開後顯示，用來看 iPhone 鎖定時實際發生的事件順序
 export const BGLOG_KEY = 'bglog'
@@ -8,9 +9,9 @@ const logging = () => { try { return localStorage.getItem('bglog.show') === '1' 
 function log(event: string, v: HTMLVideoElement, audio: HTMLAudioElement) {
   if (!logging()) return
   try {
-    const t = new Date()
-    const stamp = `${t.toTimeString().slice(0, 8)}.${String(t.getMilliseconds()).padStart(3, '0')}`
-    const line = `${stamp} ${event}｜畫面${document.visibilityState === 'hidden' ? '藏' : '顯'} 影片${v.paused ? '停' : '播'}${v.currentTime.toFixed(1)} 聲音${audio.paused ? '停' : '播'}${audio.currentTime.toFixed(1)}`
+    const now = new Date()
+    const stamp = `${now.toTimeString().slice(0, 8)}.${String(now.getMilliseconds()).padStart(3, '0')}`
+    const line = `${stamp} ${event}｜${t().logState(document.visibilityState === 'hidden', v.paused, v.currentTime.toFixed(1), audio.paused, audio.currentTime.toFixed(1))}`
     const lines = JSON.parse(localStorage.getItem(BGLOG_KEY) || '[]') as string[]
     localStorage.setItem(BGLOG_KEY, JSON.stringify([...lines, line].slice(-80)))
   } catch { /* 紀錄失敗不影響播放 */ }
@@ -64,7 +65,7 @@ export function useBackgroundPlay(
     }
     // 鎖定畫面時 iPhone 會暫停影片，可能比「畫面藏起來」的通知早一點到：等一下再決定要不要跟著停聲音
     const onPause = () => {
-      log('影片暫停', v, audio)
+      log(t().logVideoPause, v, audio)
       if (unlocked && Date.now() - userAt < 1000) audio.pause()
     }
     const onEnded = () => { audio.pause() }
@@ -76,7 +77,7 @@ export function useBackgroundPlay(
       if (Math.abs(audio.currentTime - v.currentTime) > 0.5) audio.currentTime = v.currentTime
     }
     const visibility = () => {
-      log(hidden() ? '頁面藏起來' : '頁面回來', v, audio)
+      log(hidden() ? t().logHidden : t().logVisible, v, audio)
       if (!unlocked || hidden()) return
       // 回到畫面：影片跳到聲音播到的位置
       v.currentTime = audio.currentTime
@@ -88,17 +89,17 @@ export function useBackgroundPlay(
       reportedAt = Date.now()
       report(audio.currentTime)
     }
-    const onAudioPause = () => { log('聲音暫停', v, audio); if (hidden()) report(audio.currentTime) }
-    const onAudioPlaying = () => log('聲音開始播', v, audio)
-    const onAudioError = () => log(`聲音出錯 ${audio.error?.code ?? ''}`, v, audio)
+    const onAudioPause = () => { log(t().logAudioPause, v, audio); if (hidden()) report(audio.currentTime) }
+    const onAudioPlaying = () => log(t().logAudioPlaying, v, audio)
+    const onAudioError = () => log(t().logAudioError(audio.error?.code ?? ''), v, audio)
     const onPageHide = () => log('pagehide', v, audio)
-    const onBlur = () => log('失去焦點', v, audio)
+    const onBlur = () => log(t().logBlur, v, audio)
 
     // 工具列卡住查原因用：記下工具列顯示／收起的時刻，與當時兩個播放器的狀態
     const skin = v.closest('.vjs-skin')
     const bar = new MutationObserver(() => {
       const open = document.querySelector('.media-popup:popover-open, .media-popup[data-open]')
-      log(`${skin?.hasAttribute('data-controls-visible') ? '工具列顯示' : '工具列收起'}${open ? '（選單開著）' : ''}`, v, audio)
+      log(`${skin?.hasAttribute('data-controls-visible') ? t().logControlsVisible : t().logControlsHidden}${open ? t().logMenuOpen : ''}`, v, audio)
     })
     // 一直掛著，看到一半才打開紀錄也記得到；沒開時 log() 第一行就返回
     if (skin) bar.observe(skin, { attributes: true, attributeFilter: ['data-controls-visible'] })
@@ -131,8 +132,8 @@ export function useBackgroundPlay(
         artwork: [{ src: poster, sizes: '640x360', type: 'image/jpeg' }],
       })
       const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
-        ['play', () => { log('鎖定畫面按播放', v, audio); if (unlocked) void audio.play().catch(() => {}); if (!unlocked || !hidden()) void v.play().catch(() => {}) }],
-        ['pause', () => { log('鎖定畫面按暫停', v, audio); touched(); audio.pause(); v.pause() }],
+        ['play', () => { log(t().logLockPlay, v, audio); if (unlocked) void audio.play().catch(() => {}); if (!unlocked || !hidden()) void v.play().catch(() => {}) }],
+        ['pause', () => { log(t().logLockPause, v, audio); touched(); audio.pause(); v.pause() }],
         ['seekbackward', d => unlocked ? seekBoth(now() - (d.seekOffset || 15)) : jump(-(d.seekOffset || 15))],
         ['seekforward', d => unlocked ? seekBoth(now() + (d.seekOffset || 15)) : jump(d.seekOffset || 15)],
         ['seekto', d => { if (d.seekTime != null) seekBoth(d.seekTime) }],

@@ -1,6 +1,21 @@
 const SHELL = 'course-shell-v1'
 const DATA = 'course-video-v1'
 const MEDIA = 'offline-media'
+const messages = {
+  zh: {
+    noData: '目前沒有網路，也沒有離線資料',
+    redownload: '這支影片要刪掉重新下載',
+    incomplete: '影片資料不完整，請刪掉重新下載',
+    notSaved: '這支影片還沒下載',
+  },
+  en: {
+    noData: 'Offline, with no saved data available',
+    redownload: 'Delete this video and download it again',
+    incomplete: 'Video data is incomplete. Delete it and download again.',
+    notSaved: 'This video has not been downloaded',
+  },
+}
+const swT = () => messages[typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('zh') ? 'zh' : 'en']
 
 self.addEventListener('install', event => {
   event.waitUntil(precacheShell().catch(() => undefined).then(() => self.skipWaiting()))
@@ -80,7 +95,7 @@ async function networkFirst(event, name, key = event.request, wait = 6000) {
     if (res && res.ok) return res
     return await cache.match(key) || res || await fresh
   } catch {
-    return await cache.match(key) || new Response('目前沒有網路，也沒有離線資料', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } })
+    return await cache.match(key) || new Response(swT().noData, { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } })
   } finally { clearTimeout(timer) }
 }
 // 影片存成每塊 4MB（見 src/offline.ts）。播放器每要一段，只讀涵蓋那段的一兩塊：
@@ -88,7 +103,7 @@ async function networkFirst(event, name, key = event.request, wait = 6000) {
 const MAX_PART = 8 * 1024 * 1024
 async function chunked(req, cache) {
   const indexHit = await cache.match(req.url + '.index')
-  if (!indexHit) return new Response('這支影片要刪掉重新下載', { status: 404 })
+  if (!indexHit) return new Response(swT().redownload, { status: 404 })
   const { size, chunk, type } = await indexHit.json()
   const piece = async n => (await cache.match(`${req.url}/${n}`))?.blob()
   const range = req.headers.get('range')
@@ -108,7 +123,7 @@ async function chunked(req, cache) {
   const parts = []
   for (let n = Math.floor(start / chunk); n <= Math.floor(end / chunk); n++) {
     const blob = await piece(n)
-    if (!blob) return new Response('影片資料不完整，請刪掉重新下載', { status: 404 })
+    if (!blob) return new Response(swT().incomplete, { status: 404 })
     parts.push(blob.slice(Math.max(0, start - n * chunk), Math.min(chunk, end - n * chunk + 1)))
   }
   return new Response(new Blob(parts, { type }), { status: 206, headers: {
@@ -134,7 +149,7 @@ async function offline(req) {
   const cache = await caches.open(MEDIA)
   if (/\/video$/.test(new URL(req.url).pathname)) return chunked(req, cache)
   const hit = await cache.match(req.url)
-  if (!hit) return new Response('這支影片還沒下載', { status: 404 })
+  if (!hit) return new Response(swT().notSaved, { status: 404 })
   const range = req.headers.get('range')
   if (!range) {
     const headers = new Headers(hit.headers)

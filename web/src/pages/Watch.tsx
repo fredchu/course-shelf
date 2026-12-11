@@ -7,8 +7,10 @@ import { clock, dayOf } from '../format'
 import { flushProgress, localMeta, pendingFavorite, queueFavorite, localSrc, localSub, queueProgress, withLocalProgress } from '../offline'
 import { BackgroundLog, Player } from '../player/Player'
 import { href, onLink } from '../router'
+import { useT, t } from '../i18n'
 
 export function Watch({ vid }: { vid: string }) {
+  const messages = useT()
   const [data, setData] = useState<{ video: VideoDetail; src: string; sub: string | null } | null>(null)
   const [error, setError] = useState('')
   const [ended, setEnded] = useState(false)
@@ -33,7 +35,7 @@ export function Watch({ vid }: { vid: string }) {
         const src = await localSrc(vid)
         const sub = video.has_sub ? (src ? await localSub(vid) : media.sub(vid)) : null
         if (live) setData({ video, src: src ?? media.video(vid), sub })
-      } catch (e) { if (live) setError(e instanceof Error ? e.message : '影片資料載入失敗') }
+      } catch (e) { if (live) setError(e instanceof Error ? e.message : t().videoDataFailed) }
     })()
     return () => { live = false }
   }, [vid])
@@ -66,8 +68,8 @@ export function Watch({ vid }: { vid: string }) {
     try { queueProgress(video.id, p); void flushProgress() }
     catch { void api.saveProgress(video.id, p).catch(() => {}) }
   }, [video])
-  if (error) return <article className="page watch"><p className="notice" role="alert">{error}。<a href={href.saved()} onClick={onLink}>看已下載的影片</a></p></article>
-  if (!data || !video || video.id !== vid) return <div className="page"><p className="loading" role="status">正在載入影片…</p></div>
+  if (error) return <article className="page watch"><p className="notice" role="alert">{error}{messages.period}<a href={href.saved()} onClick={onLink}>{messages.watchSaved}</a></p></article>
+  if (!data || !video || video.id !== vid) return <div className="page"><p className="loading" role="status">{messages.loadingVideo}</p></div>
   const today = dayOf(Date.now() / 1000)
   return (
     <article className={`page watch${video.parts?.length ? ' has-parts' : ''}`}>
@@ -77,49 +79,49 @@ export function Watch({ vid }: { vid: string }) {
         </a>
         <h1>{video.title}</h1>
       </header>
-      <section className="watch-stage" aria-label="影片播放器">
+      <section className="watch-stage" aria-label={messages.player}>
         <Player key={`${vid}:${data.src}`} video={video} src={data.src} subSrc={data.sub} onProgress={progress} />
       </section>
       {video.parts && video.parts.length > 0 && <Parts parts={video.parts} />}
       {ended && video.next && (
         <a className="btn btn-primary watch-next" href={href.watch(video.next)} onClick={onLink}>
-          <SkipForward size={16} aria-hidden />播下一堂{neighbors.next ? `：${neighbors.next.title}` : ''}
+          <SkipForward size={16} aria-hidden />{messages.playNext}{neighbors.next ? `${messages.colon}${neighbors.next.title}` : ''}
         </a>
       )}
       <div className="watch-below">
         <article className="card watch-card">
           <table className="ledger">
-            <thead><tr><th scope="col">堂次</th><th scope="col" className="r">長度</th><th scope="col">觀看日期</th></tr></thead>
+            <thead><tr><th scope="col">{messages.lesson}</th><th scope="col" className="r">{messages.duration}</th><th scope="col">{messages.watchedDate}</th></tr></thead>
             <tbody>
-              <Neighbor label="上一堂" id={video.prev} video={neighbors.prev} today={today} />
+              <Neighbor label={messages.previous} id={video.prev} video={neighbors.prev} today={today} />
               <tr className="is-current">
-                <th scope="row"><span className="tag">這一堂</span>{video.title}</th>
+                <th scope="row"><span className="tag">{messages.current}</span>{video.title}</th>
                 <td className="r num">{video.length ? clock(video.length) : ''}</td>
                 <td><Stamps vid={video.id} days={video.stamps} today={today} /></td>
               </tr>
-              <Neighbor label="下一堂" id={video.next} video={neighbors.next} today={today} />
+              <Neighbor label={messages.next} id={video.next} video={neighbors.next} today={today} />
             </tbody>
           </table>
           <footer className="pocket">
-            <p className="pocket-note">{video.has_sub ? '字幕預設開啟' : '這一堂沒有字幕'}</p>
+            <p className="pocket-note">{video.has_sub ? messages.subtitlesOn : messages.lessonNoSub}</p>
             <div className="pocket-actions">
               <SaveButton video={video} />
               <FavButton key={video.id} vid={video.id} initial={!!video.fav} />
-              <a className="btn btn-ghost" href={video.has_small ? media.small(vid) : media.video(vid)} download><FileDown size={16} aria-hidden />存到檔案</a>
-              {video.has_handout && <a className="btn btn-ghost" href={media.handout(vid)} target="_blank" rel="noreferrer"><FileText size={16} aria-hidden />講義</a>}
+              <a className="btn btn-ghost" href={video.has_small ? media.small(vid) : media.video(vid)} download><FileDown size={16} aria-hidden />{messages.saveFile}</a>
+              {video.has_handout && <a className="btn btn-ghost" href={media.handout(vid)} target="_blank" rel="noreferrer"><FileText size={16} aria-hidden />{messages.handout}</a>}
             </div>
           </footer>
         </article>
         <aside className="keys" aria-labelledby="h-keys">
-          <h2 id="h-keys">快捷鍵</h2>
+          <h2 id="h-keys">{messages.hotkeys}</h2>
           <dl>
-            <div><dt><kbd>⌘</kbd> <kbd>]</kbd></dt><dd>速度加倍，最快 8×</dd></div>
-            <div><dt><kbd>⌘</kbd> <kbd>[</kbd></dt><dd>速度減半，最慢 1×</dd></div>
-            <div><dt><kbd>Backspace</kbd></dt><dd>回到 1×</dd></div>
-            <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>倒轉／快轉 15 秒</dd></div>
-            <div><dt><kbd>Shift</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>倒轉／快轉 60 秒</dd></div>
-            <div><dt><kbd>T</kbd></dt><dd>劇院模式：影片撐滿視窗寬度</dd></div>
-            <div><dt>按住畫面</dt><dd>2× 播放，放開恢復</dd></div>
+            <div><dt><kbd>⌘</kbd> <kbd>]</kbd></dt><dd>{messages.doubleSpeed}</dd></div>
+            <div><dt><kbd>⌘</kbd> <kbd>[</kbd></dt><dd>{messages.halveSpeed}</dd></div>
+            <div><dt><kbd>Backspace</kbd></dt><dd>{messages.normalSpeed}</dd></div>
+            <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>{messages.seek15}</dd></div>
+            <div><dt><kbd>Shift</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>{messages.seek60}</dd></div>
+            <div><dt><kbd>T</kbd></dt><dd>{messages.theaterHelp}</dd></div>
+            <div><dt>{messages.hold}</dt><dd>{messages.holdHelp}</dd></div>
           </dl>
           <BackgroundLogToggle />
         </aside>
@@ -130,6 +132,7 @@ export function Watch({ vid }: { vid: string }) {
 
 // 收藏：按了先改畫面，存不到就改回來並說明
 function FavButton({ vid, initial }: { vid: string; initial: boolean }) {
+  const messages = useT()
   // 手機裡還有沒送出的選擇時，以那個為準
   const [on, setOn] = useState(() => pendingFavorite(vid) ?? initial)
   const [note, setNote] = useState<string | null>(null)
@@ -139,14 +142,14 @@ function FavButton({ vid, initial }: { vid: string; initial: boolean }) {
     setOn(next)
     setNote(null); setError(null)
     api.favorite(vid, next).catch(e => {
-      if (e instanceof TypeError) { queueFavorite(vid, next); setNote('沒網路，先記在手機裡，連上後自動存'); return }
-      setOn(!next); setError('伺服器沒收下，收藏沒存到')
+      if (e instanceof TypeError) { queueFavorite(vid, next); setNote(t().favoriteQueued); return }
+      setOn(!next); setError(t().favoriteRejected)
     })
   }
   return (
     <>
       <button type="button" className={`btn btn-ghost fav-btn${on ? ' is-on' : ''}`} aria-pressed={on} onClick={toggle}>
-        <Star size={16} aria-hidden fill={on ? 'currentColor' : 'none'} />{on ? '已收藏' : '收藏'}
+        <Star size={16} aria-hidden fill={on ? 'currentColor' : 'none'} />{on ? messages.favorited : messages.favorites}
       </button>
       {note && <span className="save-note" role="status">{note}</span>}
       {error && <span className="save-error" role="alert">{error}</span>}
@@ -159,6 +162,7 @@ function FavButton({ vid, initial }: { vid: string; initial: boolean }) {
 const SIDE_PARTS = '(min-width: 1200px) and (pointer: fine)'
 
 function Parts({ parts }: { parts: { start: number; title: string }[] }) {
+  const messages = useT()
   const [now, setNow] = useState(-1)
   const [open, setOpen] = useState(false)
   const [side, setSide] = useState(() => matchMedia(SIDE_PARTS).matches && !document.documentElement.classList.contains('theater'))
@@ -205,7 +209,7 @@ function Parts({ parts }: { parts: { start: number; title: string }[] }) {
   }
   return (
     <aside ref={listRef} className="card parts" aria-labelledby="h-parts">
-      <h2 id="h-parts">段落<span className="parts-count num">{parts.length}</span></h2>
+      <h2 id="h-parts">{messages.parts}<span className="parts-count num">{parts.length}</span></h2>
       <ol start={from + 1}>
         {shown.map((p, k) => (
           <li key={p.start} className={from + k === now ? 'is-now' : undefined}>
@@ -216,18 +220,19 @@ function Parts({ parts }: { parts: { start: number; title: string }[] }) {
           </li>
         ))}
       </ol>
-      {folded && <button type="button" className="parts-more" onClick={() => setOpen(true)}>展開全部 {parts.length} 段</button>}
+      {folded && <button type="button" className="parts-more" onClick={() => setOpen(true)}>{messages.expandParts(parts.length)}</button>}
     </aside>
   )
 }
 
 // 除錯用：看 iPhone 鎖定畫面時背景播放實際發生了什麼。主畫面 App 沒有網址列，所以做成頁面上的開關
 function BackgroundLogToggle() {
+  const messages = useT()
   const [show, setShow] = useState(() => localStorage.getItem('bglog.show') === '1')
   const toggle = () => { localStorage.setItem('bglog.show', show ? '0' : '1'); setShow(!show) }
   return (
     <>
-      <button type="button" className="btn btn-ghost bglog-toggle" onClick={toggle}>{show ? '收起背景播放紀錄' : '背景播放紀錄'}</button>
+      <button type="button" className="btn btn-ghost bglog-toggle" onClick={toggle}>{show ? messages.hideBackgroundLog : messages.backgroundLog}</button>
       {show && <BackgroundLog />}
     </>
   )

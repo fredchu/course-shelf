@@ -5,8 +5,10 @@ import { Label, Stamps } from '../components/Marks'
 import { clock, dayOf, percent } from '../format'
 import type { Saved } from '../offline'
 import { href, onLink } from '../router'
+import { useT, unitFor } from '../i18n'
 
 export function Course({ cid, saved, courses }: { cid: string; saved: Record<string, Saved>; courses: CourseOut[] }) {
+  const messages = useT()
   const [data, setData] = useState<CourseDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -18,8 +20,8 @@ export function Course({ cid, saved, courses }: { cid: string; saved: Record<str
   }, [cid])
 
   const known = courses.find(c => c.id === cid)
-  if (error) return <div className="page"><p className="notice" role="alert">打不開這門課：{error}。<a href={href.home()} onClick={onLink}>回首頁</a></p></div>
-  if (!data) return <div className="page"><p className="loading">{known ? `打開「${known.title}」…` : '載入中…'}</p></div>
+  if (error) return <div className="page"><p className="notice" role="alert">{messages.courseFailed}{error}{messages.period}<a href={href.home()} onClick={onLink}>{messages.home}</a></p></div>
+  if (!data) return <div className="page"><p className="loading">{known ? messages.openingCourse(known.title) : messages.loading}</p></div>
 
   const all = data.chapters.flatMap(c => c.videos)
   const next = all.find(v => v.position > 15 && !v.done) ?? all.find(v => !v.done) ?? all[0]
@@ -34,11 +36,11 @@ export function Course({ cid, saved, courses }: { cid: string; saved: Record<str
         <Label course={c.id} title={c.title} size="lg" />
         <div className="course-headline">
           <h1>{c.title}</h1>
-          <p className="num">{c.total} {c.unit ?? '集'}・看完 {c.done}{named ? `・${data.chapters.length} 章` : ''}</p>
+          <p className="num">{c.total} {unitFor(c.unit)}・{messages.completedCount(c.done)}{named ? messages.chapters(data.chapters.length) : ''}</p>
         </div>
         {next && (
           <a className="btn btn-primary" href={href.watch(next.id)} onClick={onLink}>
-            <Play size={16} fill="currentColor" aria-hidden /><span className="btn-text">{next.position > 15 ? '接著看' : '開始看'}：{next.title}</span>
+            <Play size={16} fill="currentColor" aria-hidden /><span className="btn-text">{next.position > 15 ? messages.resume : messages.start}{messages.colon}{next.title}</span>
           </a>
         )}
       </header>
@@ -49,10 +51,10 @@ export function Course({ cid, saved, courses }: { cid: string; saved: Record<str
           <table className="ledger ledger-wide">
             <thead>
               <tr>
-                <th scope="col">堂次</th>
-                <th scope="col" className="r">長度</th>
-                <th scope="col">觀看日期</th>
-                <th scope="col" className="r">狀態</th>
+                <th scope="col">{messages.lesson}</th>
+                <th scope="col" className="r">{messages.duration}</th>
+                <th scope="col">{messages.watchedDate}</th>
+                <th scope="col" className="r">{messages.status}</th>
               </tr>
             </thead>
             <tbody>
@@ -67,22 +69,23 @@ export function Course({ cid, saved, courses }: { cid: string; saved: Record<str
 }
 
 function Row({ video, today, saved, current }: { video: VideoOut; today: string; saved: boolean; current: boolean }) {
+  const messages = useT()
   const length = video.length ? clock(video.length) : video.duration_hint?.replace(/^00:/, '').replace(/^0(?=\d:)/, '') ?? ''
   return (
     <tr className={current ? 'is-current' : video.done ? 'is-done' : undefined}>
       <th scope="row"><div className="row-title">
         <a href={href.watch(video.id)} onClick={onLink}>{video.title}</a>
         <span className="row-tags">
-          {current && <span className="tag">{video.position > 15 ? '看到這裡' : '下一堂'}</span>}
-          {!video.has_sub && <span className="tag tag-warn">無字幕</span>}
-          {saved && <span className="tag tag-quiet">已下載</span>}
-          {video.has_handout && <a className="tag tag-link" href={media.handout(video.id)} target="_blank" rel="noreferrer"><FileText size={12} aria-hidden />講義</a>}
+          {current && <span className="tag">{video.position > 15 ? messages.upToHere : messages.next}</span>}
+          {!video.has_sub && <span className="tag tag-warn">{messages.noSub}</span>}
+          {saved && <span className="tag tag-quiet">{messages.saved}</span>}
+          {video.has_handout && <a className="tag tag-link" href={media.handout(video.id)} target="_blank" rel="noreferrer"><FileText size={12} aria-hidden />{messages.handout}</a>}
         </span>
       </div></th>
       <td className="r num">{length}</td>
       <td><Stamps vid={video.id} days={video.stamps} today={today} /></td>
       <td className="r num status">
-        {video.done ? <span className="done"><Check size={16} aria-hidden />看完</span>
+        {video.done ? <span className="done"><Check size={16} aria-hidden />{messages.completed}</span>
           : video.position > 15 ? `${percent(video.position, video.length)}%` : ''}
       </td>
     </tr>

@@ -46,7 +46,7 @@ def create_app() -> FastAPI:
     courses_dir = Path(os.environ.get('COURSES_DIR', '/courses'))
     dist = Path(os.environ.get('SHELF_DIST', str(Path(__file__).resolve().parents[2] / 'web' / 'dist'))).resolve()
     settings = load_settings(os.environ.get('SHELF_CONFIG'))
-    groups = {g['id']: (rank, g.get('unit', '集')) for rank, g in enumerate(settings['groups'])}
+    groups = {g['id']: (rank, g.get('unit', {})) for rank, g in enumerate(settings['groups'])}
     scan_lock = threading.Lock()
     poster_lock = threading.Lock()
 
@@ -92,13 +92,13 @@ def create_app() -> FastAPI:
     def require_video(catalog, vid):
         video = catalog.videos.get(vid)
         if video is None:
-            raise HTTPException(404, '找不到影片')
+            raise HTTPException(404, 'Video not found')
         return video
 
     def require_course(catalog, cid):
         course = next((c for c in catalog.courses if c.id == cid), None)
         if course is None:
-            raise HTTPException(404, '找不到課程')
+            raise HTTPException(404, 'Course not found')
         return course
 
     def video_out(catalog, video, progress):
@@ -120,7 +120,7 @@ def create_app() -> FastAPI:
     def course_out(catalog, course, progress):
         videos = [video_out(catalog, catalog.videos[vid], progress)
                   for _, ids in course.chapters for vid in ids]
-        rank, unit = groups.get(course.group, (len(groups), '集'))
+        rank, unit = groups.get(course.group, (len(groups), {}))
         return dict(id=course.id, title=course.title, group=course.group, rank=rank, unit=unit,
                     label=settings['labels'].get(course.id), total=len(videos), done=sum(v['done'] for v in videos),
                     last_watched_at=max((v['watched_at'] for v in videos), default=0))
@@ -227,7 +227,7 @@ def create_app() -> FastAPI:
             with poster_lock:
                 if not poster.is_file():
                     if not video.file.is_file():
-                        raise HTTPException(404, '找不到媒體檔案')
+                        raise HTTPException(404, 'Media file not found')
                     poster.parent.mkdir(parents=True, exist_ok=True)
                     temporary = poster.with_suffix('.tmp.jpg')
                     try:
@@ -236,10 +236,10 @@ def create_app() -> FastAPI:
                             '-frames:v', '1', '-vf', 'scale=640:-1', str(temporary),
                         ], check=True, capture_output=True, timeout=60)
                         if not temporary.is_file() or not temporary.stat().st_size:
-                            raise OSError('沒有產生封面')
+                            raise OSError('No poster generated')
                         temporary.replace(poster)
                     except (OSError, subprocess.SubprocessError) as exc:
-                        raise HTTPException(503, '封面暫時無法產生') from exc
+                        raise HTTPException(503, 'Poster temporarily unavailable') from exc
                     finally:
                         temporary.unlink(missing_ok=True)
             return FileResponse(poster, media_type='image/jpeg', headers=poster_headers)
@@ -252,14 +252,14 @@ def create_app() -> FastAPI:
         }
         path, mime = choices.get(asset, (None, None))
         if path is None or not path.is_file():
-            raise HTTPException(404, '找不到媒體檔案')
+            raise HTTPException(404, 'Media file not found')
         headers = {'Cache-Control': 'public, max-age=3600'} if asset == 'sub.vtt' else None
         return FileResponse(path, media_type=mime, headers=headers)
 
     @app.get('/{path:path}')
     def spa(path: str, request: Request):
         if path == 'api' or path.startswith('api/'):
-            raise HTTPException(404, '找不到 API')
+            raise HTTPException(404, 'API not found')
         target = (dist / path).resolve()
         if path and target.is_relative_to(dist) and target.is_file():
             if path.startswith('assets/'):
@@ -282,10 +282,10 @@ def create_app() -> FastAPI:
             return FileResponse(target, headers=headers)
         # 程式檔、樣式檔找不到就是找不到，不能回首頁：離線程式會把那份首頁當成程式檔永久存起來
         if path.startswith('assets/'):
-            raise HTTPException(404, '找不到檔案')
+            raise HTTPException(404, 'File not found')
         index = dist / 'index.html'
         if not index.is_file():
-            return PlainTextResponse('前台還沒 build', status_code=503)
+            return PlainTextResponse('Web UI has not been built', status_code=503)
         return FileResponse(index, headers={'Cache-Control': 'no-cache'})
 
     return app

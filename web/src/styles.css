@@ -92,6 +92,10 @@ table { border-collapse: collapse; width: 100%; }
 .rail-courses a[aria-current='page'] { background: var(--green-deep); box-shadow: inset 0 0 0 1px rgba(227, 191, 94, 0.6); }
 .chip { flex: none; width: 12px; height: 12px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35); }
 
+.language-picker select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--ink); max-width: 100%; }
+.language-rail { margin-top: auto; }
+.language-home { display: none; }
+
 .main { min-width: 0; }
 .page { max-width: 1240px; padding: 24px 32px 64px; display: grid; gap: 28px; }
 .page-head { display: flex; align-items: center; justify-content: space-between; }
@@ -279,6 +283,8 @@ table { border-collapse: collapse; width: 100%; }
 
 /* ---------- 窄螢幕（iPhone）：書架欄變成頂部欄 ---------- */
 @media (max-width: 900px) {
+  .language-rail { display: none; }
+  .language-home { display: block; }
   /* 橫拿手機時瀏海那一側要讓開 */
   :root { --gutter-l: max(16px, env(safe-area-inset-left)); --gutter-r: max(16px, env(safe-area-inset-right)); }
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }

@@ -31,7 +31,7 @@ function browser() {
   vi.stubGlobal('window', { addEventListener() {}, caches: {}, isSecureContext: true })
   vi.stubGlobal('isSecureContext', true)
   vi.stubGlobal('location', { origin: 'https://shelf.test' })
-  vi.stubGlobal('navigator', { serviceWorker: { ready: Promise.resolve(), controller: {} }, storage: {
+  vi.stubGlobal('navigator', { languages: ['zh-TW'], language: 'zh-TW', serviceWorker: { ready: Promise.resolve(), controller: {} }, storage: {
     estimate: async () => ({ quota: 200e6, usage: 0 }), persist: async () => true,
   } })
   vi.stubGlobal('localStorage', { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) })
@@ -76,7 +76,7 @@ test('串流中斷清掉所有已存片段，不發布壞項目', async () => {
 })
 test('空間不足時在下載 body 前拒絕', async () => {
   browser()
-  vi.stubGlobal('navigator', { serviceWorker: { ready: Promise.resolve() }, storage: { estimate: async () => ({ quota: 8, usage: 0 }) } })
+  vi.stubGlobal('navigator', { languages: ['zh-TW'], serviceWorker: { ready: Promise.resolve() }, storage: { estimate: async () => ({ quota: 8, usage: 0 }) } })
   const fetcher = downloads(); vi.stubGlobal('fetch', fetcher)
   const offline = await import('./offline')
   await expect(offline.saveVideo(video, () => {})).rejects.toThrow('空間不夠：還要')

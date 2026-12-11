@@ -42,7 +42,7 @@ def test_home_resume(client):
     assert home['ok'] and home['problem'] is None
     assert home['resume']['id'] == 'first'
     assert [v['id'] for v in home['continuing']] == ['first']
-    assert home['courses'] == [dict(id='talks', title='講座', group='talks', rank=2, unit='場', label=None,
+    assert home['courses'] == [dict(id='talks', title='講座', group='talks', rank=2, unit={'zh-TW': '場', 'en': 'talks'}, label=None,
                                     total=3, done=1, last_watched_at=300)]
     progress(client, position=15, watched_at=400)
     assert client.get('/api/home').json()['resume'] is None
@@ -372,7 +372,8 @@ def test_saved_catalog_restores_parts_path(library):
     store.close()
 
 
-def test_config_file_overrides_groups_and_labels(library, tmp_path, monkeypatch):
+@pytest.mark.parametrize('unit', ['講', {'zh-TW': '講', 'en': 'talks', 'fr': 'conférences'}])
+def test_config_file_overrides_groups_and_labels(library, tmp_path, monkeypatch, unit):
     """設定檔可以改分類、單位字與書標；沒寫的項目照預設。"""
     from fastapi.testclient import TestClient
     from shelf.app import create_app
@@ -380,12 +381,12 @@ def test_config_file_overrides_groups_and_labels(library, tmp_path, monkeypatch)
     config = tmp_path / 'shelf.json'
     config.write_text(json.dumps({
         'labels': {},
-        'groups': [{'id': 'talks', 'unit': '講', 'ids': ['talks']}, {'id': 'other', 'default': True}],
+        'groups': [{'id': 'talks', 'unit': unit, 'ids': ['talks']}, {'id': 'other', 'default': True}],
     }))
     monkeypatch.setenv('SHELF_CONFIG', str(config))
     with TestClient(create_app()) as client:
         [course] = client.get('/api/home').json()['courses']
-    assert (course['group'], course['rank'], course['unit'], course['label']) == ('talks', 0, '講', None)
+    assert (course['group'], course['rank'], course['unit'], course['label']) == ('talks', 0, unit, None)
 
 
 def test_bad_config_file_fails_at_start(library, tmp_path, monkeypatch):

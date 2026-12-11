@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { applyUpdate, checkUpdate } from './update'
+import { useT, t } from './i18n'
 
 // 切回前景時查一次有沒有新版（十分鐘內不重查）；關掉後這次開著的期間不再提示
 export function UpdateBanner() {
+  const messages = useT()
   const [show, setShow] = useState(false)
   const [note, setNote] = useState('')
   const dismissed = useRef(false)
@@ -22,10 +24,10 @@ export function UpdateBanner() {
   if (!show) return null
   return (
     <div className="update-banner" role="status">
-      <button type="button" className="update-action" onClick={async () => { if (!(await applyUpdate())) setNote('連不上伺服器，稍後再試') }}>
-        {note || '有新版，按這裡更新'}
+      <button type="button" className="update-action" onClick={async () => { if (!(await applyUpdate())) setNote(t().retryLater) }}>
+        {note || messages.updateAvailable}
       </button>
-      <button type="button" className="update-close" onClick={() => { dismissed.current = true; setShow(false) }} aria-label="關閉更新提示">×</button>
+      <button type="button" className="update-close" onClick={() => { dismissed.current = true; setShow(false) }} aria-label={messages.closeUpdate}>×</button>
     </div>
   )
 }

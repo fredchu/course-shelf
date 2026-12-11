@@ -4,10 +4,10 @@
     "club": {"color": "#5C6E22", "mark": "讀"}
   },
   "groups": [
-    {"id": "club", "unit": "集", "ids": ["club"]},
-    {"id": "series", "unit": "集", "default": true},
-    {"id": "sat", "unit": "堂"},
-    {"id": "talks", "unit": "場", "ids": ["talks"]}
+    {"id": "club", "unit": {"zh-TW": "集", "en": "episodes"}, "ids": ["club"]},
+    {"id": "series", "unit": {"zh-TW": "集", "en": "episodes"}, "default": true},
+    {"id": "sat", "unit": {"zh-TW": "堂", "en": "lessons"}},
+    {"id": "talks", "unit": {"zh-TW": "場", "en": "talks"}, "ids": ["talks"]}
   ],
   "chapter_layout": {
     "prefix": "sat-",

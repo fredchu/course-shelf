@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 import { nextRate } from './speed'
+import { t } from '../i18n'
 
 export function useHotkeys(ref: RefObject<HTMLVideoElement | null>, notify: (text: string) => void) {
   useEffect(() => {
@@ -24,7 +25,7 @@ export function useHotkeys(ref: RefObject<HTMLVideoElement | null>, notify: (tex
         } catch { /* 使用預設值 */ }
         const dir = e.code === 'ArrowRight' ? 1 : -1
         v.currentTime = Math.min(Math.max(0, v.currentTime + dir * step), Math.max(0, v.duration - 0.5))
-        notify(`${dir > 0 ? '+' : '−'}${step} 秒`)
+        notify(t().seekSeconds(dir * step))
       } else return
       e.preventDefault()
       e.stopPropagation()

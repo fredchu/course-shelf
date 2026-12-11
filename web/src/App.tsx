@@ -11,6 +11,8 @@ import { useSaved } from './offline'
 import { reloadOnce } from './reloadOnce'
 import { UpdateBanner } from './UpdateBanner'
 import { LoadFailed } from './LoadFailed'
+import { useT, t } from './i18n'
+import { LanguagePicker } from './components/LanguagePicker'
 
 // 播放頁連同播放器整包延後載入，首頁不必先下載播放器
 // 載入失敗（換版後舊分頁）就重整一次拿新版；React 會把這種失敗當畫面錯誤，不會走到 main.tsx 的監聽
@@ -21,6 +23,7 @@ function lastHome(): HomeData | null {
 }
 
 export function App() {
+  const messages = useT()
   const route = useRoute()
   // 離線優先（仿並讀 Tandem）：先拿手機裡上次的首頁資料馬上顯示，網路回來再換成新的
   const [home, setHome] = useState<HomeData | null>(lastHome)
@@ -47,7 +50,7 @@ export function App() {
       if (!live) return
       setHome(h); setFresh(true); setError(null); setLoadedAt(Date.now())
       try { localStorage.setItem('home.last', JSON.stringify(h)) } catch { /* 空間不夠就算了 */ }
-    }).catch(e => { if (live) { setFresh(false); setError(navigator.onLine ? String(e.message || e) : '沒有網路') } })
+    }).catch(e => { if (live) { setFresh(false); setError(navigator.onLine ? String(e.message || e) : t().noNetwork) } })
       .finally(() => { if (live) setLoading(false) })
     return () => { live = false }
   }, [route, needHome, tick])
@@ -60,30 +63,31 @@ export function App() {
 
   return (
     <div className={`shell is-${route.page}`}>
-      <nav className="rail" aria-label="主選單">
+      <nav className="rail" aria-label={messages.mainMenu}>
         <a className="mark" href={href.home()} onClick={onLink}><img src="/logo-96.png" alt="" width="48" height="48" />課架</a>
         <ul className="rail-nav">
-          <li><a href={href.home()} onClick={onLink} aria-current={route.page === 'home' ? 'page' : undefined}><RailLabel icon={<CirclePlay />}>接著看</RailLabel></a></li>
+          <li><a href={href.home()} onClick={onLink} aria-current={route.page === 'home' ? 'page' : undefined}><RailLabel icon={<CirclePlay />}>{messages.navResume}</RailLabel></a></li>
           <li>
             <a href={href.favs()} onClick={onLink} aria-current={route.page === 'favs' ? 'page' : undefined}>
-              <RailLabel icon={<Star />}>收藏</RailLabel>{favCount > 0 && <span className="rail-meta"><span className="sr-only">，</span>{favCount} 支</span>}
+              <RailLabel icon={<Star />}>{messages.favorites}</RailLabel>{favCount > 0 && <span className="rail-meta"><span className="sr-only">{messages.separator}</span>{messages.videos(favCount)}</span>}
             </a>
           </li>
-          <li><a href={`${href.home()}#courses`} onClick={e => { onLink(e); requestAnimationFrame(() => document.getElementById('courses')?.scrollIntoView()) }}><RailLabel icon={<Library />}>全部課程</RailLabel></a></li>
+          <li><a href={`${href.home()}#courses`} onClick={e => { onLink(e); requestAnimationFrame(() => document.getElementById('courses')?.scrollIntoView()) }}><RailLabel icon={<Library />}>{messages.allCourses}</RailLabel></a></li>
           <li>
             <a href={href.saved()} onClick={onLink} aria-current={route.page === 'saved' ? 'page' : undefined}>
-              <RailLabel icon={<Download />}>已下載</RailLabel><span className="rail-meta"><span className="sr-only">，</span>{savedList.length ? `${savedList.length} 支・${formatBytes(savedBytes)}` : '空的'}</span>
+              <RailLabel icon={<Download />}>{messages.saved}</RailLabel><span className="rail-meta"><span className="sr-only">{messages.separator}</span>{savedList.length ? `${messages.videos(savedList.length)}・${formatBytes(savedBytes)}` : messages.empty}</span>
             </a>
           </li>
         </ul>
         {courses.length > 0 && (
           <div className="rail-courses">
-            <h2>課程</h2>
+            <h2>{messages.course}</h2>
             <ul>
               {courses.map(c => <RailCourse key={c.id} course={c} current={route.page === 'course' && route.cid === c.id} />)}
             </ul>
           </div>
         )}
+        <LanguagePicker className="language-rail" />
       </nav>
       <main className="main">
         {route.page === 'home' && <Home data={home} fresh={fresh} error={error} saved={saved}
@@ -91,7 +95,7 @@ export function App() {
         {route.page === 'course' && <Course cid={route.cid} saved={saved} courses={courses} />}
         {route.page === 'watch' && (
           <LoadFailed key={route.vid}>
-            <Suspense fallback={<div className="page"><p className="loading" role="status">正在載入影片…</p></div>}>
+            <Suspense fallback={<div className="page"><p className="loading" role="status">{messages.loadingVideo}</p></div>}>
               <Watch vid={route.vid} />
             </Suspense>
           </LoadFailed>

@@ -1,3 +1,5 @@
+import { t } from './i18n'
+
 export interface VideoOut {
   id: string
   kind: 'video' | 'audio'
@@ -37,7 +39,7 @@ export interface CourseOut {
   group: string
   // 舊版後台與存在手機裡的首頁資料沒有這三欄
   rank?: number
-  unit?: string
+  unit?: string | Record<string, string>
   label?: { color: string; mark: string } | null
   total: number
   done: number
@@ -69,9 +71,9 @@ export interface Progress {
 async function get<T>(path: string): Promise<T> {
   // 最多等 15 秒：卡住時要看到錯誤和重試的機會，不是永遠停在「載入中」
   const res = await fetch(path, { signal: AbortSignal.timeout(15000) }).catch(e => {
-    throw new Error(e?.name === 'TimeoutError' ? '等太久沒回應，請重新整理再試' : '連不上伺服器')
+    throw new Error(e?.name === 'TimeoutError' ? t().timeout : t().unreachable)
   })
-  if (!res.ok) throw new Error(res.status === 404 ? '找不到' : `伺服器回 ${res.status}`)
+  if (!res.ok) throw new Error(res.status === 404 ? t().notFound : t().serverStatus(res.status))
   return res.json()
 }
 
@@ -86,7 +88,7 @@ export const api = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(p),
     })
-    if (!res.ok) throw new Error(`進度沒存到（${res.status}）`)
+    if (!res.ok) throw new Error(t().progressFailed(res.status))
     return (await res.json()).applied
   },
   favorite: async (vid: string, on: boolean): Promise<void> => {
@@ -95,7 +97,7 @@ export const api = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ on }),
     })
-    if (!res.ok) throw new Error(`收藏沒存到（${res.status}）`)
+    if (!res.ok) throw new Error(t().favoriteFailed(res.status))
   },
 }
 

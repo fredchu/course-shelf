@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { labelFor } from '../labels'
 import { stampLabel } from '../format'
+import { useT } from '../i18n'
 
 // 紫色日期章：角度由日期決定，同一天每次看都一樣歪
 export function Stamp({ day, fresh = false }: { day: string; fresh?: boolean }) {
@@ -29,11 +30,12 @@ function useFreshOnce(vid: string, day: string | undefined): boolean {
 }
 
 export function Stamps({ vid, days, max = 3, today }: { vid: string; days: string[]; max?: number; today?: string }) {
+  const messages = useT()
   const fresh = useFreshOnce(vid, today && days.includes(today) ? today : undefined)
   if (!days.length) return null
   const shown = days.slice(-max)
   return (
-    <span className="stamps" aria-label={`看過 ${days.length} 天，最近 ${days[days.length - 1]}`}>
+    <span className="stamps" aria-label={messages.watchedDays(days.length, days[days.length - 1])}>
       {days.length > max && <span className="stamps-more">＋{days.length - max}</span>}
       {shown.map(d => <Stamp key={d} day={d} fresh={fresh && d === today} />)}
     </span>

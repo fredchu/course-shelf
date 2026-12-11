@@ -14,17 +14,19 @@ import { useHoldBoost } from './useHoldBoost'
 import { useHotkeys } from './useHotkeys'
 import { useTheater } from './useTheater'
 import './player.css'
+import { useLocale, useT, t } from '../i18n'
 
 function FatalReporter({ onFatal }: { onFatal: (message: string) => void }) {
   const error = usePlayer(selectError)?.error
   useEffect(() => {
-    if (error) onFatal(error.code === 4 ? '這個影片格式播不了' : '影片載入失敗，請檢查連線或重新開啟')
+    if (error) onFatal(error.code === 4 ? t().unsupportedVideo : t().videoFailed)
   }, [error, onFatal])
   return null
 }
 
 // 背景播放紀錄：每兩秒重讀一次，可清空（開關在播放頁的快捷鍵說明下面）
 export function BackgroundLog() {
+  const messages = useT()
   const read = () => { try { return JSON.parse(localStorage.getItem(BGLOG_KEY) || '[]') as string[] } catch { return [] } }
   const [lines, setLines] = useState(read)
   useEffect(() => {
@@ -33,8 +35,8 @@ export function BackgroundLog() {
   }, [])
   return (
     <div className="bglog">
-      <button type="button" className="btn btn-ghost" onClick={() => { localStorage.removeItem(BGLOG_KEY); setLines([]) }}>清空紀錄</button>
-      <pre>{lines.slice().reverse().join('\n') || '還沒有紀錄'}</pre>
+      <button type="button" className="btn btn-ghost" onClick={() => { localStorage.removeItem(BGLOG_KEY); setLines([]) }}>{messages.clearLog}</button>
+      <pre>{lines.slice().reverse().join('\n') || messages.noLog}</pre>
     </div>
   )
 }
@@ -45,6 +47,8 @@ export function Player({ video, src, subSrc, onProgress }: {
   subSrc: string | null
   onProgress: (pos: number, len: number) => void
 }) {
+  const messages = useT()
+  const locale = useLocale()
   const ref = useRef<HTMLVideoElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const progressRef = useRef(onProgress)
@@ -84,7 +88,7 @@ export function Player({ video, src, subSrc, onProgress }: {
     const v = ref.current
     if (!v || !Number.isFinite(v.duration)) return
     v.currentTime = Math.min(Math.max(0, v.currentTime + seconds), Math.max(0, v.duration - 0.5))
-    notify(seconds > 0 ? `+${seconds} 秒` : `−${-seconds} 秒`)
+    notify(t().seekSeconds(seconds))
   }, [notify])
   const poster = src.startsWith('/offline/') ? `/offline/${encodeURIComponent(video.id)}/poster.jpg` : media.poster(video.id)
   // 背景改用聲音播放時，進度由聲音播放器回報（影片那時是暫停的）
@@ -173,7 +177,7 @@ export function Player({ video, src, subSrc, onProgress }: {
   const chapters = useChapters(video.parts)
   return (
     <div ref={stageRef} className={`stage${fakeFs ? ' is-fs' : ''}`}>
-      <I18nProvider locale="zh-TW">
+      <I18nProvider locale={locale}>
         {/* 10.7.1 的 VideoPlayer 本身就是 provider，沒有 .Provider 靜態成員。 */}
         <VideoPlayer defaultPlaybackRates={RATES_MENU}>
           <FatalReporter onFatal={setError} />
@@ -185,17 +189,17 @@ export function Player({ video, src, subSrc, onProgress }: {
               onSeeked={() => { if (ref.current) resume.current.seeked(ref.current) }}
               onRateChange={() => { if (ref.current) notify(`${ref.current.playbackRate}×`) }}
               onPause={save} onEnded={save}
-              onError={() => setError(ref.current?.error?.code === 4 ? '這個影片格式播不了' : '影片載入失敗，請檢查連線或重新開啟')}>
-              {video.has_sub && subSrc && <track kind="subtitles" srcLang="zh-TW" label="中文" src={subSrc} default />}
-              {chapters && <track kind="chapters" srcLang="zh-TW" label="段落" src={chapters} default />}
+              onError={() => setError(ref.current?.error?.code === 4 ? t().unsupportedVideo : t().videoFailed)}>
+              {video.has_sub && subSrc && <track kind="subtitles" srcLang="zh-TW" label={messages.chinese} src={subSrc} default />}
+              {chapters && <track kind="chapters" srcLang="zh-TW" label={messages.parts} src={chapters} default />}
             </Video>
             {/* 手機版仿 YouTube：中央大播放鍵兩旁倒轉／快轉 15 秒（樣式見 player.css）。
                 放在播放器裡面：按它才算「有在操作」，按鈕不會在連按時自己收起來 */}
-            <button type="button" className="skip skip-prev" onClick={() => jump(-15)} aria-label="倒轉 15 秒"><RotateCcw size={30} aria-hidden /><span>15</span></button>
-            <button type="button" className="skip skip-next" onClick={() => jump(15)} aria-label="快轉 15 秒"><RotateCw size={30} aria-hidden /><span>15</span></button>
+            <button type="button" className="skip skip-prev" onClick={() => jump(-15)} aria-label={messages.rewind15}><RotateCcw size={30} aria-hidden /><span>15</span></button>
+            <button type="button" className="skip skip-next" onClick={() => jump(15)} aria-label={messages.forward15}><RotateCw size={30} aria-hidden /><span>15</span></button>
             {barEnd && createPortal(
               <button type="button" className="media-button theater-button" onClick={toggleTheater} aria-pressed={theater}
-                aria-label={theater ? '離開劇院模式' : '劇院模式'} title={theater ? '離開劇院模式（T）' : '劇院模式（T）'}>
+                aria-label={theater ? messages.exitTheater : messages.theater} title={theater ? messages.exitTheaterTitle : messages.theaterTitle}>
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                   {theater ? <rect x="5" y="7" width="14" height="10" rx="1.5" /> : <rect x="2" y="6" width="20" height="12" rx="1.5" />}
                 </svg>
@@ -203,11 +207,11 @@ export function Player({ video, src, subSrc, onProgress }: {
           </NeutralVideoSkin>
         </VideoPlayer>
       </I18nProvider>
-      {boost ? <div className="player-flash" role="status">2× 快轉中</div>
+      {boost ? <div className="player-flash" role="status">{messages.boosting}</div>
         : flash && <div className="player-flash" role="status">{flash.text}</div>}
       {error && <p className="player-error" role="alert">{error}</p>}
       {fakeFs && (
-        <button className="player-exit" type="button" onClick={() => setFakeFs(false)} aria-label="離開全螢幕" title="離開全螢幕">
+        <button className="player-exit" type="button" onClick={() => setFakeFs(false)} aria-label={messages.exitFullscreen} title={messages.exitFullscreen}>
           {/* 跟並讀 Tandem 同一個圖示：四個角往內收 */}
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true">
             <path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />
