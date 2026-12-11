@@ -47,7 +47,7 @@ export function useBackgroundPlay(
     // 聲音真的在播才把影片靜音；聲音播不起來就照舊由影片發聲
     const syncMute = () => { if (dual && !hidden()) v.muted = unlocked && !audio.paused }
     const follow = () => {
-      if (Math.abs(audio.currentTime - v.currentTime) > 0.3) audio.currentTime = v.currentTime
+      if (Math.abs(audio.currentTime - v.currentTime) > 0.3 * (v.playbackRate || 1)) audio.currentTime = v.currentTime
       audio.playbackRate = v.playbackRate
     }
 
@@ -58,22 +58,25 @@ export function useBackgroundPlay(
       audio.currentTime = v.currentTime
       void audio.play().then(() => { if (v.paused) audio.pause(); else follow() }, () => { unlocked = false })
     }
-    // 跳轉時聲音先走、影片再追一次。iPhone 每次跳轉只留跳到的點之後的資料，倒轉跨過上次跳轉點就要重新下載；
-    // 影片還要從前一張關鍵畫面解起，實機要 0.8～1 秒，聲音只要 0.05 秒。
+    // 跳轉時聲音先走、影片再追。iPhone 每次跳轉只留跳到的點之後的資料，倒轉跨過上次跳轉點就要重新下載；
+    // 影片還要從前一張關鍵畫面解起，實機要 0.5～2.4 秒，聲音只要 0.05 秒。
     // leading：使用者跳轉、聲音已先跳過去在播。chaseTo：影片正在追的目標時間（程式自己發動的跳轉），
-    // 用目標時間認自己的跳轉，使用者在追的途中再跳也分得出來。兩者 3 秒後一定清掉，不會卡住
+    // 用目標時間認自己的跳轉，使用者在追的途中再跳也分得出來。兩者 5 秒沒動靜一定清掉，不會卡住
     let leading = false
     let chaseTo: number | null = null
+    let chaseAt = 0
+    let tries = 0
+    // 追一次要多久事先不知道（實機 0.07～1.4 秒），用上一次追的時間當提前量
+    let chaseCost = 0.3
     let settleTimer = 0
     let driftAt = 0
+    const rate = () => v.playbackRate || 1
     const busy = () => leading || chaseTo !== null
     const settle = () => {
       clearTimeout(settleTimer)
-      settleTimer = window.setTimeout(() => { leading = false; chaseTo = null }, 3000)
+      settleTimer = window.setTimeout(() => { leading = false; chaseTo = null }, 5000)
     }
-    // 實機量到影片在已下載範圍內跳一次 0.13～0.42 秒，追的時候先多跳 0.3 秒（照播放速度放大）
-    const lead = () => 0.3 * (v.playbackRate || 1)
-    const chase = (target: number) => { chaseTo = target; settle(); v.currentTime = target }
+    const chase = (target: number) => { chaseTo = target; chaseAt = Date.now(); tries += 1; settle(); v.currentTime = target }
     const onPlaying = () => {
       if (!unlocked || hidden()) return
       if (!busy()) follow()
@@ -94,20 +97,23 @@ export function useBackgroundPlay(
       settle()
       audio.currentTime = v.currentTime
     }
-    // 影片跳好時聲音已往前播了一段：影片再往前追到聲音的位置，只追這一次。
-    // 追完還差超過 0.15 秒，就把聲音對到畫面（聲音在已下載範圍內跳只要 0.01～0.05 秒）
+    // 影片跳好時聲音已往前播了一段：影片往前追到聲音的位置，盡量不動聲音（動了就會重播或漏聽）。
+    // 追完還差超過 0.2 秒就再追，最多 3 次；3 次還對不上才把聲音對到畫面
     const onSeeked = () => {
       if (!unlocked || hidden() || v.seeking) return
+      const ahead = audio.currentTime - v.currentTime
       if (chaseTo !== null) {
         chaseTo = null
-        if (!audio.paused && Math.abs(audio.currentTime - v.currentTime) > 0.15) audio.currentTime = v.currentTime
+        chaseCost = Math.min(1.5, Math.max(0.1, (Date.now() - chaseAt) / 1000))
+        if (audio.paused || Math.abs(ahead) <= 0.2 * rate()) return
+        if (ahead > 0 && ahead < 5 * rate() && tries < 3) { chase(audio.currentTime + chaseCost * rate()); return }
+        audio.currentTime = v.currentTime
         return
       }
       if (leading && !audio.paused) {
         leading = false
-        const ahead = audio.currentTime - v.currentTime
-        // 差不到 0.3 秒就不動：快轉時影片很快跳好，再拉一次聲音反而會重播
-        if (ahead > lead() && ahead < 5 * (v.playbackRate || 1)) chase(audio.currentTime + lead())
+        tries = 0
+        if (ahead > 0.15 * rate() && ahead < 5 * rate()) chase(audio.currentTime + chaseCost * rate())
         return
       }
       leading = false
@@ -119,7 +125,7 @@ export function useBackgroundPlay(
     const onDrift = () => {
       if (!unlocked || hidden() || busy() || v.paused || audio.paused || v.seeking || audio.seeking) return
       if (v.readyState < 3 || audio.readyState < 3 || Date.now() - driftAt < 3000) return
-      if (Math.abs(audio.currentTime - v.currentTime) > 0.5) { driftAt = Date.now(); audio.currentTime = v.currentTime }
+      if (Math.abs(audio.currentTime - v.currentTime) > 0.5 * rate()) { driftAt = Date.now(); audio.currentTime = v.currentTime }
     }
     const visibility = () => {
       log(hidden() ? t().logHidden : t().logVisible, v, audio)
@@ -127,7 +133,8 @@ export function useBackgroundPlay(
       if (hidden()) { leading = false; chaseTo = null }
       if (!unlocked || hidden()) return
       // 回到畫面：影片追到聲音播到的位置，跟跳轉時同一套追法
-      chase(audio.currentTime + (audio.paused ? 0 : lead()))
+      tries = 0
+      chase(audio.currentTime + (audio.paused ? 0 : chaseCost * rate()))
       if (!audio.paused) void v.play().catch(() => {})
       syncMute()
     }
