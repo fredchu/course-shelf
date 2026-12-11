@@ -71,10 +71,19 @@ export function useBackgroundPlay(
     const onEnded = () => { audio.pause() }
     // 影片跳轉時先把聲音靜音：iPhone 影片倒轉可能要一兩秒才跳好，聲音照播會先在新位置播一段、
     // 影片跳好後又被拉回重播。不能暫停聲音：iPhone 只准在手指點下去那一刻開始播，跳好後叫不動（實機量過）
+    // 聲音跳到還沒載入的地方要約 0.4 秒，跳好時已落後影片那麼多：跳好後在已載入的範圍再對一次（實機 1～2 毫秒），
+    // 對好才開聲音。只補這一次，不會一直重跳
+    let realign = false
     const onSeeking = () => { if (unlocked && !hidden() && !audio.paused) audio.muted = true }
     const onSeeked = () => {
       if (!unlocked || hidden()) return
+      realign = true
       audio.currentTime = v.currentTime
+    }
+    const onAudioSeeked = () => {
+      if (!realign) return
+      realign = false
+      if (!hidden() && Math.abs(audio.currentTime - v.currentTime) > 0.1) audio.currentTime = v.currentTime
       audio.muted = false
     }
     const onRate = () => { if (unlocked) audio.playbackRate = v.playbackRate }
@@ -129,6 +138,7 @@ export function useBackgroundPlay(
     v.addEventListener('timeupdate', onDrift)
     audio.addEventListener('timeupdate', onAudioTime)
     audio.addEventListener('pause', onAudioPause)
+    audio.addEventListener('seeked', onAudioSeeked)
     audio.addEventListener('playing', syncMute)
     audio.addEventListener('pause', syncMute)
 
@@ -172,6 +182,7 @@ export function useBackgroundPlay(
       v.removeEventListener('timeupdate', onDrift)
       audio.removeEventListener('timeupdate', onAudioTime)
       audio.removeEventListener('pause', onAudioPause)
+      audio.removeEventListener('seeked', onAudioSeeked)
       audio.removeEventListener('playing', syncMute)
       audio.removeEventListener('pause', syncMute)
       audio.pause()
