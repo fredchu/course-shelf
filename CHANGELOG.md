@@ -1,5 +1,16 @@
 # 更新紀錄 Changelog
 
+## 未發布 Unreleased
+
+### 修正 Fixes
+
+- 手機倒轉反應比快轉慢很多：有小檔就播小檔（手機、電腦都一樣），資料量約四分之一。
+  Rewinding on a phone was much slower than skipping ahead: the small file is now played whenever it exists (phone and desktop), about a quarter of the data.
+- 跳轉時聲音先到新位置播，影片跳好後再往前追上聲音，聲音不再被拉回重播。追的提前量取最近三次最短的耗時，最多追三次。
+  When seeking, audio plays at the new position right away and the video catches up to it, so audio is no longer pulled back and replayed. The catch-up lead uses the shortest of the last three catch-up times, up to three tries.
+- 影音自動對齊加上冷卻與跳轉中保護，不會無限重跳。
+  Automatic audio/video re-alignment now has a cooldown and skips while either side is seeking, so it can no longer re-seek endlessly.
+
 ## 0.3.1 - 2026-12-11
 
 ### 修正 Fixes
