@@ -51,6 +51,15 @@ export function useBackgroundPlay(
       audio.playbackRate = v.playbackRate
     }
 
+    // 從背景回來、影片還沒追上聲音之前為 true。這段期間只准影片追聲音，不准聲音追影片：
+    // 背景時影片停在進入背景那一刻，回前景時影片可能先開始播、或先觸發校正，會把聲音拉回那一刻
+    let resync = false
+    const catchUp = () => {
+      if (Math.abs(v.currentTime - audio.currentTime) <= 1) { resync = false; return true }
+      if (!v.seeking) v.currentTime = audio.currentTime
+      return false
+    }
+
     const unlock = () => {
       if (unlocked || !dual) return
       unlocked = true
@@ -60,6 +69,7 @@ export function useBackgroundPlay(
     }
     const onPlaying = () => {
       if (!unlocked || hidden()) return
+      if (resync && !catchUp()) return
       follow()
       void audio.play().catch(() => {})
     }
@@ -69,18 +79,29 @@ export function useBackgroundPlay(
       if (unlocked && Date.now() - userAt < 1000) audio.pause()
     }
     const onEnded = () => { audio.pause() }
-    const onSeeked = () => { if (unlocked && !hidden()) audio.currentTime = v.currentTime }
+    const onSeeked = () => {
+      if (!unlocked || hidden()) return
+      // 回前景後一秒內使用者自己拖進度條：以使用者為準，不再追聲音
+      if (resync && Date.now() - userAt > 1000) { catchUp(); return }
+      resync = false
+      audio.currentTime = v.currentTime
+    }
+    const onMeta = () => { if (unlocked && resync && !hidden()) catchUp() }
     const onRate = () => { if (unlocked) audio.playbackRate = v.playbackRate }
     // 影片正在跳轉或還在等資料時不校正：回前景時影片剛跳到聲音的位置、還沒追上，拉回聲音會讓同一段重播
     const onDrift = () => {
-      if (!unlocked || hidden() || v.paused || audio.paused || v.seeking || v.readyState < 3) return
+      if (!unlocked || hidden()) return
+      if (resync) { catchUp(); return }
+      if (v.paused || audio.paused || v.seeking || v.readyState < 3) return
       if (Math.abs(audio.currentTime - v.currentTime) > 0.5) audio.currentTime = v.currentTime
     }
     const visibility = () => {
       log(hidden() ? t().logHidden : t().logVisible, v, audio)
-      if (!unlocked || hidden()) return
-      // 回到畫面：影片跳到聲音播到的位置
-      v.currentTime = audio.currentTime
+      if (!unlocked) return
+      if (hidden()) { resync = true; return }
+      // 回到畫面：影片跳到聲音播到的位置。影片資料可能被系統清掉，這一跳不一定成功，
+      // 之後影片的每個事件都會再追一次，直到兩邊差不到一秒
+      catchUp()
       if (!audio.paused) void v.play().catch(() => {})
       syncMute()
     }
@@ -115,6 +136,7 @@ export function useBackgroundPlay(
     v.addEventListener('pause', onPause)
     v.addEventListener('ended', onEnded)
     v.addEventListener('seeked', onSeeked)
+    v.addEventListener('loadedmetadata', onMeta)
     v.addEventListener('ratechange', onRate)
     v.addEventListener('timeupdate', onDrift)
     audio.addEventListener('timeupdate', onAudioTime)
@@ -157,6 +179,7 @@ export function useBackgroundPlay(
       v.removeEventListener('pause', onPause)
       v.removeEventListener('ended', onEnded)
       v.removeEventListener('seeked', onSeeked)
+      v.removeEventListener('loadedmetadata', onMeta)
       v.removeEventListener('ratechange', onRate)
       v.removeEventListener('timeupdate', onDrift)
       audio.removeEventListener('timeupdate', onAudioTime)
