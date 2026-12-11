@@ -26,17 +26,17 @@ A self-hosted shelf for the course and lecture videos you already own: pick up w
   **Date stamps** — each day you watch a lesson leaves a stamp.
 - **段落**：影片資料夾放 `parts.json` 就能點時間跳轉，進度條也會分段。
   **Chapters** — drop a `parts.json` next to a video for clickable sections.
+- **繁體中文與英文介面**：跟著瀏覽器語言，也可以在選單切換。加語言只要多一個字典檔，見 [docs/i18n.md](docs/i18n.md)。
+  **Traditional Chinese and English UI** — follows the browser language, switchable from a menu. Adding a language takes one dictionary file; see [docs/i18n.md](docs/i18n.md).
 - **收藏、新上架、倍速快捷鍵、每門課記住慣用速度。**
   **Favourites, “new on the shelf”, speed shortcuts, per-course remembered speed.**
 
-## ⚠️ 先讀這三點 Read this first
+## ⚠️ 先讀這兩點 Read this first
 
 1. **這個網站沒有登入。** 打得開網址的人就能看全部影片、改進度。只能放在自己的家用網路，或 [Tailscale](https://tailscale.com) 這類只有你的裝置連得到的私人網路裡。**不要直接開到公開網路上。**
    **There is no login.** Anyone who can reach the URL can watch everything. Keep it on your home network or a private network such as Tailscale. **Do not expose it to the public internet.**
 2. **鎖定畫面續播是利用 iPhone 瀏覽器目前的行為做的**，在 iPhone 16 Plus、iOS 27.2.1 實測可用。之後的 iOS 更新可能讓它失效。
    **Lock-screen playback relies on current iOS Safari behaviour** (tested on iPhone 16 Plus, iOS 27.2.1). A future iOS update may break it.
-3. **介面只有繁體中文。** 多語言之後再說。
-   **The interface is Traditional Chinese only** for now.
 
 ## 快速開始 Quick start
 
@@ -44,7 +44,7 @@ A self-hosted shelf for the course and lecture videos you already own: pick up w
 Requires Docker for the server, and ffmpeg for the sample videos and the sync tool.
 
 ```bash
-git clone https://github.com/OWNER/course-shelf.git
+git clone https://github.com/fredchu/course-shelf.git
 cd course-shelf
 python3 scripts/make_sample.py      # 產生範例片到 ./media  / sample videos into ./media
 docker compose up -d --build
@@ -142,7 +142,7 @@ courses/
 Optional. Copy `shelf.example.json` to `shelf.json` and point `SHELF_CONFIG` at it (see `compose.override.example.yml`). Include only what you want to change. An unreadable file or an unknown key stops the server from starting.
 
 - `labels`：指定某門課的書標顏色與字；沒列的課自動配色。Per-course label colour and character.
-- `groups`：課程分類，順序就是首頁排序；`prefix`／`ids` 決定哪些課歸這類，`default` 收其他的課，`unit` 是單位字（堂／集／場）。Course groups and their order on the home page.
+- `groups`：課程分類，順序就是首頁排序；`prefix`／`ids` 決定哪些課歸這類，`default` 收其他的課，`unit` 是單位字，可以按語言寫，例如 `{"zh-TW": "堂", "en": "lessons"}`。Course groups and their order on the home page; `unit` can be a per-language map.
 - `chapter_layout`：第二種排法的前綴與各檔案位置（`{n}` 是堂號）；設成 `null` 就不讀。Paths for the per-course layout; `null` disables it.
 
 ## 同步工具 Sync tool（選用 optional）

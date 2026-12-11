@@ -1,0 +1,20 @@
+# 更新紀錄 Changelog
+
+## 0.2.0 - 2026-12-11
+
+### 新功能 Features
+
+- 介面有繁體中文與英文兩種。預設跟著瀏覽器語言，也可以在左欄（手機在首頁最下面）的選單切換，選了會記在這台裝置。
+  The UI is available in Traditional Chinese and English. It follows the browser language by default and can be switched from the menu at the bottom of the sidebar (bottom of the home page on phones); the choice is remembered on that device.
+- 語言集中在一份清單，加一種語言只要多一個字典檔；字典少一句或多一句，編譯就會失敗。見 [docs/i18n.md](docs/i18n.md)。
+  Languages live in one registry; adding one takes a single dictionary file, and the build fails if any entry is missing. See [docs/i18n.md](docs/i18n.md).
+- 設定檔的單位字可以按語言寫，例如 `{"zh-TW": "堂", "en": "lessons"}`；舊的字串寫法照樣能用。
+  Group units in `shelf.json` can be per-language maps such as `{"zh-TW": "堂", "en": "lessons"}`; plain strings still work.
+
+### 其他 Other
+
+- 伺服器的錯誤訊息改成英文。Server error messages are now in English.
+
+## 0.1.0 - 2026-12-11
+
+第一版公開。Initial public release.
