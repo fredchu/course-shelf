@@ -68,7 +68,7 @@ export function useBackgroundPlay(
     let tries = 0
     // 追一次要多久事先不知道（實機 0.07～1.4 秒），提前量取最近三次裡最短的：
     // 猜小了只是畫面多追一次，猜大了畫面追過頭、聲音得往前跳，會漏聽
-    const costs = [0.3]
+    const costs = [0.15]
     const chaseCost = () => Math.min(...costs)
     let settleTimer = 0
     let driftAt = 0
@@ -107,7 +107,7 @@ export function useBackgroundPlay(
       audio.currentTime = v.currentTime
     }
     // 影片跳好時聲音已往前播了一段：影片往前追到聲音的位置，盡量不動聲音（動了就會重播或漏聽）。
-    // 追完還差超過 0.2 秒就再追，最多 3 次；3 次還對不上才把聲音對到畫面
+    // 追完還差超過 0.12 秒就再追，最多 3 次；3 次還對不上才把聲音對到畫面
     const onSeeked = () => {
       if (!unlocked || hidden() || v.seeking) return
       const ahead = audio.currentTime - v.currentTime
@@ -115,7 +115,7 @@ export function useBackgroundPlay(
         chaseTo = null
         costs.push(Math.min(1.5, Math.max(0.05, (Date.now() - chaseAt) / 1000)))
         if (costs.length > 3) costs.shift()
-        if (audio.paused || Math.abs(ahead) <= 0.2 * rate()) return
+        if (audio.paused || Math.abs(ahead) <= 0.12 * rate()) return
         if (ahead > 0 && ahead < 5 * rate() && tries < 3) { chase(audio.currentTime + chaseCost() * rate()); return }
         audio.currentTime = v.currentTime
         return
@@ -123,7 +123,7 @@ export function useBackgroundPlay(
       if (leading && !audio.paused) {
         leading = false
         tries = 0
-        if (ahead > 0.15 * rate() && ahead < 5 * rate()) chase(audio.currentTime + chaseCost() * rate())
+        if (ahead > 0.12 * rate() && ahead < 5 * rate()) chase(audio.currentTime + chaseCost() * rate())
         return
       }
       leading = false
