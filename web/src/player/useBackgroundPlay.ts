@@ -66,8 +66,10 @@ export function useBackgroundPlay(
     let chaseTo: number | null = null
     let chaseAt = 0
     let tries = 0
-    // 追一次要多久事先不知道（實機 0.07～1.4 秒），用上一次追的時間當提前量
-    let chaseCost = 0.3
+    // 追一次要多久事先不知道（實機 0.07～1.4 秒），提前量取最近三次裡最短的：
+    // 猜小了只是畫面多追一次，猜大了畫面追過頭、聲音得往前跳，會漏聽
+    const costs = [0.3]
+    const chaseCost = () => Math.min(...costs)
     let settleTimer = 0
     let driftAt = 0
     const rate = () => v.playbackRate || 1
@@ -76,7 +78,14 @@ export function useBackgroundPlay(
       clearTimeout(settleTimer)
       settleTimer = window.setTimeout(() => { leading = false; chaseTo = null }, 5000)
     }
-    const chase = (target: number) => { chaseTo = target; chaseAt = Date.now(); tries += 1; settle(); v.currentTime = target }
+    const chase = (to: number) => {
+      const target = Number.isFinite(v.duration) ? Math.min(to, v.duration - 0.5) : to
+      chaseTo = target
+      chaseAt = Date.now()
+      tries += 1
+      settle()
+      v.currentTime = target
+    }
     const onPlaying = () => {
       if (!unlocked || hidden()) return
       if (!busy()) follow()
@@ -104,16 +113,17 @@ export function useBackgroundPlay(
       const ahead = audio.currentTime - v.currentTime
       if (chaseTo !== null) {
         chaseTo = null
-        chaseCost = Math.min(1.5, Math.max(0.1, (Date.now() - chaseAt) / 1000))
+        costs.push(Math.min(1.5, Math.max(0.05, (Date.now() - chaseAt) / 1000)))
+        if (costs.length > 3) costs.shift()
         if (audio.paused || Math.abs(ahead) <= 0.2 * rate()) return
-        if (ahead > 0 && ahead < 5 * rate() && tries < 3) { chase(audio.currentTime + chaseCost * rate()); return }
+        if (ahead > 0 && ahead < 5 * rate() && tries < 3) { chase(audio.currentTime + chaseCost() * rate()); return }
         audio.currentTime = v.currentTime
         return
       }
       if (leading && !audio.paused) {
         leading = false
         tries = 0
-        if (ahead > 0.15 * rate() && ahead < 5 * rate()) chase(audio.currentTime + chaseCost * rate())
+        if (ahead > 0.15 * rate() && ahead < 5 * rate()) chase(audio.currentTime + chaseCost() * rate())
         return
       }
       leading = false
@@ -134,7 +144,7 @@ export function useBackgroundPlay(
       if (!unlocked || hidden()) return
       // 回到畫面：影片追到聲音播到的位置，跟跳轉時同一套追法
       tries = 0
-      chase(audio.currentTime + (audio.paused ? 0 : chaseCost * rate()))
+      chase(audio.currentTime + (audio.paused ? 0 : chaseCost() * rate()))
       if (!audio.paused) void v.play().catch(() => {})
       syncMute()
     }
