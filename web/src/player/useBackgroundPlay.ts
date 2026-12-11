@@ -50,6 +50,14 @@ export function useBackgroundPlay(
       if (Math.abs(audio.currentTime - v.currentTime) > 0.3) audio.currentTime = v.currentTime
       audio.playbackRate = v.playbackRate
     }
+    // 跳轉後兩邊重新開始播的時間點不同，常差零點幾秒，嘴形就對不上。
+    // 小落差不跳（跳一次又要重新緩衝，會再差一次），改讓聲音快或慢一成慢慢追上；差超過一秒才直接跳
+    const nudge = () => {
+      const diff = audio.currentTime - v.currentTime
+      if (Math.abs(diff) > 1) { audio.currentTime = v.currentTime; audio.playbackRate = v.playbackRate }
+      else if (Math.abs(diff) > 0.08) audio.playbackRate = v.playbackRate * (diff > 0 ? 0.9 : 1.1)
+      else if (audio.playbackRate !== v.playbackRate) audio.playbackRate = v.playbackRate
+    }
 
     // 從背景回來、影片還沒追上聲音之前為 true。這段期間只准影片追聲音，不准聲音追影片：
     // 背景時影片停在進入背景那一刻，回前景時影片可能先開始播、或先觸發校正，會把聲音拉回那一刻
@@ -93,7 +101,7 @@ export function useBackgroundPlay(
       if (!unlocked || hidden()) return
       if (resync) { catchUp(); return }
       if (v.paused || audio.paused || v.seeking || v.readyState < 3) return
-      if (Math.abs(audio.currentTime - v.currentTime) > 0.5) audio.currentTime = v.currentTime
+      nudge()
     }
     const visibility = () => {
       log(hidden() ? t().logHidden : t().logVisible, v, audio)
@@ -147,7 +155,12 @@ export function useBackgroundPlay(
     const session = 'mediaSession' in navigator ? navigator.mediaSession : null
     const clamp = (t: number) => Math.min(Math.max(0, t), Number.isFinite(v.duration) ? v.duration - 0.5 : t)
     const seekBoth = (t: number) => { const to = clamp(t); audio.currentTime = to; v.currentTime = to }
-    const now = () => (unlocked && hidden() ? audio.currentTime : v.currentTime)
+    // 背景時只有聲音在走，兩邊一起跳；畫面開著時跟畫面上的快轉鍵走同一條路：只跳影片，聲音等影片跳好再跟上
+    const background = () => unlocked && hidden()
+    const skip = (s: number) => {
+      log(t().logLockSkip(s), v, audio)
+      if (background()) seekBoth(audio.currentTime + s); else jump(s)
+    }
     if (session) {
       session.metadata = new MediaMetadata({
         title: video.title, artist: video.course_title, album: '課架',
@@ -157,9 +170,9 @@ export function useBackgroundPlay(
         ['play', () => { log(t().logLockPlay, v, audio); if (unlocked) void audio.play().catch(() => {}); if (!unlocked || !hidden()) void v.play().catch(() => {}) }],
         ['pause', () => { log(t().logLockPause, v, audio); touched(); audio.pause(); v.pause() }],
         // AirPods 點兩下／三下只送「下一首／上一首」，照並讀 Tandem 改成快轉 30／倒轉 15 秒
-        ['previoustrack', () => unlocked ? seekBoth(now() - 15) : jump(-15)],
-        ['nexttrack', () => unlocked ? seekBoth(now() + 30) : jump(30)],
-        ['seekto', d => { if (d.seekTime != null) seekBoth(d.seekTime) }],
+        ['previoustrack', () => skip(-15)],
+        ['nexttrack', () => skip(30)],
+        ['seekto', d => { if (d.seekTime == null) return; if (background()) seekBoth(d.seekTime); else v.currentTime = clamp(d.seekTime) }],
       ]
       for (const [action, handler] of handlers) {
         try { session.setActionHandler(action, handler) } catch { /* 這個瀏覽器不支援這個動作 */ }

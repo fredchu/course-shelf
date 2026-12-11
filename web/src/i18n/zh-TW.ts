@@ -167,6 +167,7 @@ const zhTW = {
   logMenuOpen: '（選單開著）',
   logLockPlay: '鎖定畫面按播放',
   logLockPause: '鎖定畫面按暫停',
+  logLockSkip: (s: number) => `耳機／鎖定畫面跳 ${s > 0 ? '+' : ''}${s} 秒`,
 }
 
 export type Messages = typeof zhTW

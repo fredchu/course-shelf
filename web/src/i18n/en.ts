@@ -169,6 +169,7 @@ const en = {
   logMenuOpen: ' (menu open)',
   logLockPlay: 'Lock screen play',
   logLockPause: 'Lock screen pause',
+  logLockSkip: (s: number) => `Headphones/lock screen skip ${s > 0 ? '+' : ''}${s} s`,
 } satisfies Messages
 
 export default en
