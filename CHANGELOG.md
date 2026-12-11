@@ -1,11 +1,16 @@
 # 更新紀錄 Changelog
 
-## 未發布 Unreleased
+## 0.3.0 - 2026-12-11
+
+### 新功能 Features
 
 - AirPods 點兩下快轉 30 秒、點三下倒轉 15 秒；鎖定畫面的按鈕也一樣。
   AirPods double-press skips ahead 30 s and triple-press goes back 15 s; the lock-screen buttons match.
-- 修正：iPhone 在背景聽完一段再切回來，會跳回進入背景的位置。
-  Fix: on iPhone, returning to the app after listening in the background jumped back to where it went into the background.
+
+### 修正 Fixes
+
+- iPhone 在背景聽完一段再切回來，會跳回進入背景的位置。
+  On iPhone, returning to the app after listening in the background jumped back to where it went into the background.
 
 ## 0.2.0 - 2026-12-11
 
