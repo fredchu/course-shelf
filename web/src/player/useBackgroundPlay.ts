@@ -100,8 +100,8 @@ export function useBackgroundPlay(
     const onEnded = () => { audio.pause() }
     const onSeeked = () => {
       if (!unlocked || hidden()) return
-      // 回前景後一秒內使用者自己拖進度條：以使用者為準，不再追聲音
-      if (resync && Date.now() - userAt > 1000) { catchUp(); return }
+      // 影片跳完就換聲音對齊影片，不再叫影片追聲音：iPhone 影片跳一次要一兩秒，
+      // 跳完聲音又往前走了，一直追會讓影片不停跳轉、永遠對不上（聲音退回一兩秒沒關係）
       resync = false
       audio.currentTime = v.currentTime
     }

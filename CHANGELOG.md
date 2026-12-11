@@ -6,6 +6,8 @@
   Fix: after skipping with headphones on a phone, sound and picture often drifted a few tenths of a second apart. With the screen on, headphone skips now take the same path as the on-screen buttons, and drifts under a second are closed by nudging the audio speed.
 - 修正：上一項的速度微調在 iPhone 上讓聲音斷斷續續。現在落差要持續約一秒、超過 0.2 秒才調，一次落差只改兩次速度。
   Fix: the speed nudging above made audio choppy on iPhone. It now waits for a drift over 0.2 s lasting about a second, and changes speed only twice per drift.
+- 修正：從背景切回來後，iPhone 影片一直追聲音、不停跳轉，聲音和畫面完全對不上。現在影片只往聲音的位置跳一次，跳完由聲音對齊影片。
+  Fix: after returning from the background, the iPhone video kept seeking after the audio and never caught up. The video now seeks to the audio once, then the audio aligns to the video.
 
 ## 0.3.0 - 2026-12-11
 
