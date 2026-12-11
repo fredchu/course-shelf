@@ -60,12 +60,23 @@ export function useBackgroundPlay(
     }
     // 跳轉時聲音先走、影片再追一次。iPhone 每次跳轉只留跳到的點之後的資料，倒轉跨過上次跳轉點就要重新下載；
     // 影片還要從前一張關鍵畫面解起，實機要 0.8～1 秒，聲音只要 0.05 秒。
-    // leading：使用者跳轉、聲音已先跳過去在播；chasing：影片正在追聲音（或其他程式自己發動的跳轉）
+    // leading：使用者跳轉、聲音已先跳過去在播。chaseTo：影片正在追的目標時間（程式自己發動的跳轉），
+    // 用目標時間認自己的跳轉，使用者在追的途中再跳也分得出來。兩者 3 秒後一定清掉，不會卡住
     let leading = false
-    let chasing = false
+    let chaseTo: number | null = null
+    let settleTimer = 0
+    let driftAt = 0
+    const busy = () => leading || chaseTo !== null
+    const settle = () => {
+      clearTimeout(settleTimer)
+      settleTimer = window.setTimeout(() => { leading = false; chaseTo = null }, 3000)
+    }
+    // 實機量到影片在已下載範圍內跳一次 0.13～0.42 秒，追的時候先多跳 0.3 秒（照播放速度放大）
+    const lead = () => 0.3 * (v.playbackRate || 1)
+    const chase = (target: number) => { chaseTo = target; settle(); v.currentTime = target }
     const onPlaying = () => {
       if (!unlocked || hidden()) return
-      if (!leading && !chasing) follow()
+      if (!busy()) follow()
       void audio.play().catch(() => {})
     }
     // 鎖定畫面時 iPhone 會暫停影片，可能比「畫面藏起來」的通知早一點到：等一下再決定要不要跟著停聲音
@@ -75,36 +86,48 @@ export function useBackgroundPlay(
     }
     const onEnded = () => { audio.pause() }
     const onSeeking = () => {
-      if (!unlocked || hidden() || chasing || audio.paused) return
+      if (!unlocked || hidden()) return
+      if (chaseTo !== null && Math.abs(v.currentTime - chaseTo) < 0.1) return
+      chaseTo = null
+      if (audio.paused) return
       leading = true
+      settle()
       audio.currentTime = v.currentTime
     }
     // 影片跳好時聲音已往前播了一段：影片再往前追到聲音的位置，只追這一次。
-    // 那一段剛下載好，追只要約 0.2 秒，所以多追 0.2 秒。剩下的小落差交給 onDrift
+    // 追完還差超過 0.15 秒，就把聲音對到畫面（聲音在已下載範圍內跳只要 0.01～0.05 秒）
     const onSeeked = () => {
-      if (!unlocked || hidden()) return
-      if (chasing) { chasing = false; return }
-      const ahead = audio.currentTime - v.currentTime
-      const lead = leading && !audio.paused
+      if (!unlocked || hidden() || v.seeking) return
+      if (chaseTo !== null) {
+        chaseTo = null
+        if (!audio.paused && Math.abs(audio.currentTime - v.currentTime) > 0.15) audio.currentTime = v.currentTime
+        return
+      }
+      if (leading && !audio.paused) {
+        leading = false
+        const ahead = audio.currentTime - v.currentTime
+        // 差不到 0.3 秒就不動：快轉時影片很快跳好，再拉一次聲音反而會重播
+        if (ahead > lead() && ahead < 5 * (v.playbackRate || 1)) chase(audio.currentTime + lead())
+        return
+      }
       leading = false
-      if (lead && ahead > 0.3 && ahead < 5) { chasing = true; v.currentTime = audio.currentTime + 0.2; return }
       audio.currentTime = v.currentTime
     }
     const onRate = () => { if (unlocked) audio.playbackRate = v.playbackRate }
-    // 影片正在跳轉或還在等資料時不校正：回前景時影片剛跳到聲音的位置、還沒追上，拉回聲音會讓同一段重播
+    // 跳轉中不校正：影片跳好時，瀏覽器先發 timeupdate 才發 seeked，這裡會搶先把先走的聲音拉回去（實機量過）。
+    // 聲音還在跳或在等資料時也不動，校正過一次就等 3 秒：否則聲音跳一次的時間又超過門檻，會無限重跳
     const onDrift = () => {
-      // 跳轉中不校正：影片跳好時，瀏覽器先發 timeupdate 才發 seeked，這裡會搶先把先走的聲音拉回去（實機量過）
-      if (!unlocked || hidden() || leading || chasing || v.paused || audio.paused || v.seeking || v.readyState < 3) return
-      if (Math.abs(audio.currentTime - v.currentTime) > 0.5) audio.currentTime = v.currentTime
+      if (!unlocked || hidden() || busy() || v.paused || audio.paused || v.seeking || audio.seeking) return
+      if (v.readyState < 3 || audio.readyState < 3 || Date.now() - driftAt < 3000) return
+      if (Math.abs(audio.currentTime - v.currentTime) > 0.5) { driftAt = Date.now(); audio.currentTime = v.currentTime }
     }
     const visibility = () => {
       log(hidden() ? t().logHidden : t().logVisible, v, audio)
       // 跳轉到一半進背景，影片不會跳完：清掉跳轉狀態
-      if (hidden()) { leading = false; chasing = false }
+      if (hidden()) { leading = false; chaseTo = null }
       if (!unlocked || hidden()) return
-      // 回到畫面：影片跳到聲音播到的位置。這是程式自己的跳轉，不讓聲音跟著跳
-      chasing = true
-      v.currentTime = audio.currentTime
+      // 回到畫面：影片追到聲音播到的位置，跟跳轉時同一套追法
+      chase(audio.currentTime + (audio.paused ? 0 : lead()))
       if (!audio.paused) void v.play().catch(() => {})
       syncMute()
     }
@@ -169,6 +192,7 @@ export function useBackgroundPlay(
       }
     }
     return () => {
+      clearTimeout(settleTimer)
       bar.disconnect()
       document.removeEventListener('pointerup', unlock, true)
       document.removeEventListener('pointerup', touched, true)
