@@ -20,8 +20,8 @@ A self-hosted shelf for the course and lecture videos you already own: pick up w
   **Resume anywhere** — progress lives on the server.
 - **下載到手機離線看**：影片切塊存在瀏覽器裡，沒網路也能播；連上網後進度自動同步回去。
   **Offline downloads** — stored in the browser in chunks; progress syncs back when you reconnect.
-- **鎖定畫面繼續聽**（iPhone）：關掉螢幕後聲音照常播放，適合用聽的上課。
-  **Lock-screen audio** on iPhone (see the caveat below).
+- **鎖定畫面繼續聽**（iPhone）：關掉螢幕後聲音照常播放，適合用聽的上課。AirPods 點兩下快轉 30 秒、點三下倒轉 15 秒。
+  **Lock-screen audio** on iPhone (see the caveat below). Double-press AirPods to skip ahead 30 s, triple-press to go back 15 s.
 - **日期章**：每天看過的堂次蓋一個紫色日期章，一眼看出哪天看了什麼。
   **Date stamps** — each day you watch a lesson leaves a stamp.
 - **段落**：影片資料夾放 `parts.json` 就能點時間跳轉，進度條也會分段。

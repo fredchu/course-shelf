@@ -21,7 +21,7 @@ function log(event: string, v: HTMLVideoElement, audio: HTMLAudioElement) {
 // 但「本來就在播的聲音播放器」可以繼續播。所以在觸控裝置上，聲音一開始就交給一個看不到的聲音播放器，
 // 影片靜音只負責畫面，兩邊保持同步；鎖定畫面時聲音照播，回到畫面影片再跳到聲音播到的位置。
 // iPhone 只准使用者親手點過的播放器發聲：第一次點畫面時順便替聲音播放器「解鎖」。
-// 鎖定畫面／控制中心顯示課名與封面，可以播放、暫停、倒轉／快轉 15 秒。
+// 鎖定畫面／控制中心顯示課名與封面，可以播放、暫停、倒轉 15 秒／快轉 30 秒（耳機點三下／兩下也是）。
 // 電腦不需要：桌面瀏覽器本來就會在背景繼續播，也不必多下載一份。
 export function useBackgroundPlay(
   ref: RefObject<HTMLVideoElement | null>,
@@ -134,8 +134,9 @@ export function useBackgroundPlay(
       const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
         ['play', () => { log(t().logLockPlay, v, audio); if (unlocked) void audio.play().catch(() => {}); if (!unlocked || !hidden()) void v.play().catch(() => {}) }],
         ['pause', () => { log(t().logLockPause, v, audio); touched(); audio.pause(); v.pause() }],
-        ['seekbackward', d => unlocked ? seekBoth(now() - (d.seekOffset || 15)) : jump(-(d.seekOffset || 15))],
-        ['seekforward', d => unlocked ? seekBoth(now() + (d.seekOffset || 15)) : jump(d.seekOffset || 15)],
+        // AirPods 點兩下／三下只送「下一首／上一首」，照並讀 Tandem 改成快轉 30／倒轉 15 秒
+        ['previoustrack', () => unlocked ? seekBoth(now() - 15) : jump(-15)],
+        ['nexttrack', () => unlocked ? seekBoth(now() + 30) : jump(30)],
         ['seekto', d => { if (d.seekTime != null) seekBoth(d.seekTime) }],
       ]
       for (const [action, handler] of handlers) {
@@ -167,7 +168,7 @@ export function useBackgroundPlay(
       audio.load()
       if (dual) v.muted = false
       if (session) {
-        for (const action of ['play', 'pause', 'seekbackward', 'seekforward', 'seekto'] as MediaSessionAction[]) {
+        for (const action of ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto'] as MediaSessionAction[]) {
           try { session.setActionHandler(action, null) } catch { /* 同上 */ }
         }
         session.metadata = null

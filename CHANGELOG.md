@@ -1,5 +1,10 @@
 # 更新紀錄 Changelog
 
+## 未發布 Unreleased
+
+- AirPods 點兩下快轉 30 秒、點三下倒轉 15 秒；鎖定畫面的按鈕也一樣。
+  AirPods double-press skips ahead 30 s and triple-press goes back 15 s; the lock-screen buttons match.
+
 ## 0.2.0 - 2026-12-11
 
 ### 新功能 Features
