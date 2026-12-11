@@ -1,6 +1,6 @@
 # 更新紀錄 Changelog
 
-## 未發布 Unreleased
+## 0.3.2 - 2026-12-11
 
 ### 修正 Fixes
 
