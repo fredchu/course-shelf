@@ -34,9 +34,8 @@ export function Watch({ vid }: { vid: string }) {
         video = withLocalProgress(video)
         const src = await localSrc(vid)
         const sub = video.has_sub ? (src ? await localSub(vid) : media.sub(vid)) : null
-        // 手機線上看有小檔就用小檔：倒轉回去的那段手機已經丟掉，要重新下載，大檔一次要 1.4 秒、小檔 0.4 秒（實測）。
-        // 電腦照用大檔：小檔是 HEVC，不是每個電腦瀏覽器都能播
-        const online_src = video.has_small && matchMedia('(pointer: coarse)').matches ? media.small(vid) : media.video(vid)
+        // 有小檔就播小檔（手機、電腦都一樣）：課程影片畫面看不出差別，資料量只有四分之一，跳轉重新下載也快
+        const online_src = video.has_small ? media.small(vid) : media.video(vid)
         if (live) setData({ video, src: src ?? online_src, sub })
       } catch (e) { if (live) setError(e instanceof Error ? e.message : t().videoDataFailed) }
     })()

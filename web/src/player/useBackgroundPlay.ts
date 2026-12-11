@@ -58,9 +58,14 @@ export function useBackgroundPlay(
       audio.currentTime = v.currentTime
       void audio.play().then(() => { if (v.paused) audio.pause(); else follow() }, () => { unlocked = false })
     }
+    // 跳轉時聲音先走、影片再追一次。iPhone 每次跳轉只留跳到的點之後的資料，倒轉跨過上次跳轉點就要重新下載；
+    // 影片還要從前一張關鍵畫面解起，實機要 0.8～1 秒，聲音只要 0.05 秒。
+    // leading：使用者跳轉、聲音已先跳過去在播；chasing：影片正在追聲音（或其他程式自己發動的跳轉）
+    let leading = false
+    let chasing = false
     const onPlaying = () => {
       if (!unlocked || hidden()) return
-      follow()
+      if (!leading && !chasing) follow()
       void audio.play().catch(() => {})
     }
     // 鎖定畫面時 iPhone 會暫停影片，可能比「畫面藏起來」的通知早一點到：等一下再決定要不要跟著停聲音
@@ -69,22 +74,21 @@ export function useBackgroundPlay(
       if (unlocked && Date.now() - userAt < 1000) audio.pause()
     }
     const onEnded = () => { audio.pause() }
-    // 影片跳轉時先把聲音靜音：iPhone 影片倒轉可能要一兩秒才跳好，聲音照播會先在新位置播一段、
-    // 影片跳好後又被拉回重播。不能暫停聲音：iPhone 只准在手指點下去那一刻開始播，跳好後叫不動（實機量過）
-    // 聲音跳到還沒載入的地方要約 0.4 秒，跳好時已落後影片那麼多：跳好後在已載入的範圍再對一次（實機 1～2 毫秒），
-    // 對好才開聲音。只補這一次，不會一直重跳
-    let realign = false
-    const onSeeking = () => { if (unlocked && !hidden() && !audio.paused) audio.muted = true }
-    const onSeeked = () => {
-      if (!unlocked || hidden()) return
-      realign = true
+    const onSeeking = () => {
+      if (!unlocked || hidden() || chasing || audio.paused) return
+      leading = true
       audio.currentTime = v.currentTime
     }
-    const onAudioSeeked = () => {
-      if (!realign) return
-      realign = false
-      if (!hidden() && Math.abs(audio.currentTime - v.currentTime) > 0.1) audio.currentTime = v.currentTime
-      audio.muted = false
+    // 影片跳好時聲音已往前播了一段：影片再往前追到聲音的位置，只追這一次。
+    // 那一段剛下載好，追只要約 0.2 秒，所以多追 0.2 秒。剩下的小落差交給 onDrift
+    const onSeeked = () => {
+      if (!unlocked || hidden()) return
+      if (chasing) { chasing = false; return }
+      const ahead = audio.currentTime - v.currentTime
+      const lead = leading && !audio.paused
+      leading = false
+      if (lead && ahead > 0.3 && ahead < 5) { chasing = true; v.currentTime = audio.currentTime + 0.2; return }
+      audio.currentTime = v.currentTime
     }
     const onRate = () => { if (unlocked) audio.playbackRate = v.playbackRate }
     // 影片正在跳轉或還在等資料時不校正：回前景時影片剛跳到聲音的位置、還沒追上，拉回聲音會讓同一段重播
@@ -94,10 +98,11 @@ export function useBackgroundPlay(
     }
     const visibility = () => {
       log(hidden() ? t().logHidden : t().logVisible, v, audio)
-      // 跳轉到一半進背景，影片不會跳完：聲音不能一直靜音
-      if (hidden()) audio.muted = false
+      // 跳轉到一半進背景，影片不會跳完：清掉跳轉狀態
+      if (hidden()) { leading = false; chasing = false }
       if (!unlocked || hidden()) return
-      // 回到畫面：影片跳到聲音播到的位置
+      // 回到畫面：影片跳到聲音播到的位置。這是程式自己的跳轉，不讓聲音跟著跳
+      chasing = true
       v.currentTime = audio.currentTime
       if (!audio.paused) void v.play().catch(() => {})
       syncMute()
@@ -138,7 +143,6 @@ export function useBackgroundPlay(
     v.addEventListener('timeupdate', onDrift)
     audio.addEventListener('timeupdate', onAudioTime)
     audio.addEventListener('pause', onAudioPause)
-    audio.addEventListener('seeked', onAudioSeeked)
     audio.addEventListener('playing', syncMute)
     audio.addEventListener('pause', syncMute)
 
@@ -182,7 +186,6 @@ export function useBackgroundPlay(
       v.removeEventListener('timeupdate', onDrift)
       audio.removeEventListener('timeupdate', onAudioTime)
       audio.removeEventListener('pause', onAudioPause)
-      audio.removeEventListener('seeked', onAudioSeeked)
       audio.removeEventListener('playing', syncMute)
       audio.removeEventListener('pause', syncMute)
       audio.pause()
