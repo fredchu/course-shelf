@@ -1,0 +1,10 @@
+{
+  "name": "課架",
+  "short_name": "課架",
+  "lang": "zh-Hant",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4F1EA",
+  "theme_color": "#1F5B4A",
+  "icons": [{ "src": "/icon-180.png", "sizes": "180x180", "type": "image/png" }, { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }]
+}

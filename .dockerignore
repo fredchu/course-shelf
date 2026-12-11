@@ -1,0 +1,11 @@
+**/node_modules
+web/dist
+**/__pycache__
+**/*.tsbuildinfo
+state
+spike
+sync
+docs
+.impeccable
+.git
+.env

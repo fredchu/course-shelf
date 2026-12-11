@@ -1,0 +1,25 @@
+# 範例：影片放在 NAS（SMB 共用資料夾）時，複製成 compose.override.yml 再改。
+# Example: copy to compose.override.yml when your media lives on a NAS (SMB share).
+# docker compose 會自動把它跟 compose.yml 合併；這個檔不進 git。
+services:
+  course-shelf:
+    environment:
+      SHELF_CONFIG: /config/shelf.json        # 不用自訂設定就拿掉這行和下面掛 shelf.json 那行
+    volumes:
+      - ./shelf.json:/config/shelf.json:ro
+      - nas-shelf:/shelf:ro
+      - nas-courses:/courses:ro
+
+volumes:
+  nas-shelf:
+    driver: local
+    driver_opts:
+      type: cifs
+      device: "//NAS_ADDRESS/SHARE/shelf"
+      o: "addr=NAS_ADDRESS,username=${NAS_USERNAME:?set in .env},password=${NAS_PASSWORD:?set in .env},vers=3.0,ro,uid=1000,gid=1000"
+  nas-courses:
+    driver: local
+    driver_opts:
+      type: cifs
+      device: "//NAS_ADDRESS/SHARE/courses"
+      o: "addr=NAS_ADDRESS,username=${NAS_USERNAME:?set in .env},password=${NAS_PASSWORD:?set in .env},vers=3.0,ro,uid=1000,gid=1000"

@@ -1,0 +1,135 @@
+.watch { gap: 20px; }
+.watch-head { display: grid; gap: 8px; justify-items: start; }
+.crumb { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-soft); }
+.watch-head h1 { font: 900 clamp(24px, 2.6vw, 34px)/1.25 var(--serif); }
+.watch-stage { min-width: 0; }
+.watch-next { justify-self: start; max-width: 100%; }
+.watch-below { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--gap); align-items: start; }
+.watch-card { padding: 18px 24px 0; overflow: hidden; }
+.watch-card .ledger { margin-top: 0; }
+.keys { padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.keys h2 { font: 700 15px var(--sans); margin-bottom: 10px; }
+.keys dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; font-size: 13.5px; align-items: baseline; }
+.keys dl > div { display: contents; }
+.keys dt { white-space: nowrap; }
+.keys dd { margin: 0; color: var(--ink-soft); }
+kbd {
+  display: inline-block; min-width: 1.6em; padding: 1px 5px; text-align: center;
+  font: 700 12px/1.5 var(--num); border: 1px solid var(--line); border-bottom-width: 2px;
+  border-radius: 3px; background: #fff;
+}
+
+.watch .stage { position: relative; width: 100%; background: #1C1D1F; border-radius: var(--radius); overflow: hidden; }
+/* 按住畫面 2 倍速：長按不能跳出選字或「儲存影片」選單 */
+.watch .stage, .watch .stage video { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.watch .vjs-skin { width: 100%; aspect-ratio: 16 / 9; }
+.watch .vjs-skin video { width: 100%; height: 100%; object-fit: contain; }
+.watch .stage.is-fs { position: fixed; inset: 0; z-index: 1000; border-radius: 0; width: 100%; height: 100dvh; display: grid; align-items: center; }
+.watch .stage.is-fs .vjs-skin { height: 100dvh; aspect-ratio: auto; }
+.player-flash, .player-error { position: absolute; z-index: 5; padding: 8px 12px; border-radius: var(--radius); pointer-events: none; }
+.player-flash { top: 16px; left: 16px; font: 700 20px var(--num); background: var(--manila); color: var(--manila-ink); }
+.player-error { top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: 90%; background: var(--paper); color: var(--warn); font-weight: 700; }
+/* 左上角：右上角已經有字幕和設定鍵 */
+.player-exit { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); z-index: 50;
+  width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 0;
+  background: rgba(0, 0, 0, 0.5); color: #fff; opacity: 0.7; cursor: pointer; }
+
+.watch .skip { display: none; }
+
+/* 手機版播放器仿 YouTube：中央 上一堂／播放／下一堂，右上 字幕與設定，左下時間，右下全螢幕，進度條貼底滿寬。
+   只重排 Video.js 內建外觀的按鈕位置（各組改 display: contents 後放進同一張格線），不換掉播放器 */
+/* 窄螢幕或觸控螢幕都用這套：iPhone 打橫寬 932，只看寬度會在橫拿全螢幕時切回電腦版排法 */
+@media (max-width: 900px), (pointer: coarse) {
+  .watch .vjs-skin { --media-center-play-started-opacity: 1; --media-center-play-started-pointer-events: auto; }
+  /* 按鈕藏起來時中央鍵也不能被點到：不然點畫面叫出按鈕，會剛好按到隱形的暫停鍵 */
+  .watch .vjs-skin .video-controls-center:not([data-visible]) { --media-center-play-started-pointer-events: none; }
+  .watch .vjs-skin .video-controls-content {
+    inset: 0; padding: 0 0 4px; border-radius: 0; display: grid; align-items: center;
+    grid-template-columns: minmax(0, 1fr) repeat(4, auto); grid-template-rows: auto 1fr auto auto;
+  }
+  .watch .vjs-skin :is(.video-controls-start, .video-controls-end, .video-controls-trailing) { display: contents; }
+  /* 控制列撐滿畫面後是一整片透明層，會蓋住中央播放鍵、吃掉點畫面的手勢：只讓按鈕本身接收點擊 */
+  .watch .vjs-skin .video-controls-content { pointer-events: none; }
+  .watch .vjs-skin .video-controls-content[data-visible] :is(button, .media-time-toggle, .media-time-slider) { pointer-events: auto; }
+  /* 設定選單（速度、字幕）裡的選項不是按鈕，整個選單都要能點，不然點選項會穿過去點到影片 */
+  .watch .vjs-skin .media-popup { pointer-events: auto; }
+  .watch .vjs-skin :is(.video-controls-play-button, .video-controls-volume-button, .video-controls-cast-button) { display: none; }
+  .watch .vjs-skin .video-controls-airplay-button { grid-area: 1 / 2; }
+  .watch .vjs-skin .video-controls-pip-button { grid-area: 1 / 3; }
+  .watch .vjs-skin .video-controls-captions-button { grid-area: 1 / 4; }
+  .watch .vjs-skin .video-controls-settings-button { grid-area: 1 / 5; }
+  .watch .vjs-skin :is(.video-controls-airplay-button, .video-controls-pip-button, .video-controls-captions-button, .video-controls-settings-button) { margin-top: 6px; }
+  .watch .vjs-skin .video-controls-settings-button { margin-right: max(6px, env(safe-area-inset-right)); }
+  .watch .vjs-skin .video-controls-time {
+    grid-area: 3 / 1; justify-self: start; margin-left: max(10px, env(safe-area-inset-left));
+    padding: 3px 10px; border-radius: 999px; background: rgba(0, 0, 0, 0.5);
+  }
+  .watch .vjs-skin .video-controls-time :is(.media-time-separator, .media-time-duration-value) { display: inline; }
+  /* 控制列出現時上下緣漸層壓暗（白底投影片上也看得清按鈕），中間只輕微調暗：
+     字幕是畫在影片裡的，整片壓暗會連字幕一起變淡 */
+  .watch .vjs-skin .video-controls-backdrop { display: block; position: absolute; inset: 0; z-index: 20; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.6), transparent 28%),
+      linear-gradient(to top, rgba(0, 0, 0, 0.65), transparent 30%), rgba(0, 0, 0, 0.15);
+    transition: opacity 150ms ease-out; }
+  .watch .vjs-skin .video-controls-backdrop:not([data-visible]) { opacity: 0; }
+  .watch .vjs-skin .video-controls-fullscreen-button { grid-area: 3 / 5; margin-right: max(6px, env(safe-area-inset-right)); }
+  .watch .vjs-skin .video-time-slider-group { grid-area: 4 / 1 / 5 / -1; margin: 0 max(8px, env(safe-area-inset-left)); }
+
+  .watch .skip {
+    position: absolute; z-index: 40; top: 50%; translate: -50% -50%;
+    display: grid; place-items: center; width: 52px; height: 52px; border: 0; border-radius: 50%; padding: 0;
+    color: #fff; background: rgba(0, 0, 0, 0.4); cursor: pointer;
+    opacity: 0; pointer-events: none; transition: opacity 150ms ease-out;
+  }
+  .watch .skip > * { grid-area: 1 / 1; }
+  .watch .skip span { font: 700 11px/1 var(--num); padding-top: 2px; }
+  .watch .skip-prev { left: calc(50% - 92px); }
+  .watch .skip-next { left: calc(50% + 92px); }
+  .watch .vjs-skin[data-controls-visible]:has(.video-controls-center[data-started]) .skip { opacity: 1; pointer-events: auto; }
+}
+
+@media (max-width: 900px) {
+  .watch { gap: 16px; }
+  .watch-stage { margin: 0 calc(-1 * var(--gutter-r)) 0 calc(-1 * var(--gutter-l)); }
+  .watch .stage { border-radius: 0; }
+  .watch-below { grid-template-columns: 1fr; }
+  .watch-card { padding: 16px 16px 0; }
+  /* 手機沒有實體鍵盤，只留按住畫面那一條 */
+  .keys dl > div:not(:last-child) > * { display: none; }
+}
+
+/* 背景播放紀錄：除錯用，在播放頁快捷鍵說明下面 */
+.bglog-toggle { margin-top: 12px; }
+.bglog { margin-top: 8px; font-size: 12px; }
+.bglog pre { margin: 6px 0 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; font: 12px/1.5 var(--num, monospace); }
+
+/* 有段落、視窗夠寬、沒開劇院模式：段落排在影片右邊，跟影片一樣高，太長就在自己裡面捲。
+   contain: size 讓段落不撐高那一列，列高只由影片決定 */
+@media (min-width: 1200px) and (pointer: fine) {
+  html:not(.theater) .page.watch.has-parts { max-width: 1600px; grid-template-columns: minmax(0, 1fr) clamp(270px, 24vw, 340px); column-gap: var(--gap); }
+  html:not(.theater) .watch.has-parts > * { grid-column: 1 / -1; }
+  /* 下排借書卡與快捷鍵的分欄跟上排的段落欄對齊 */
+  html:not(.theater) .watch.has-parts > .watch-below { grid-template-columns: minmax(0, 1fr) clamp(270px, 24vw, 340px); }
+  html:not(.theater) .watch.has-parts > .watch-stage { grid-column: 1; grid-row: 2; }
+  html:not(.theater) .watch.has-parts > .parts { grid-column: 2; grid-row: 2; align-self: stretch; contain: size; overflow-y: auto; overscroll-behavior: contain; }
+  html:not(.theater) .watch.has-parts > .parts h2 { position: sticky; top: -14px; z-index: 1; background: inherit; padding-top: 14px; margin-top: -14px; }
+}
+
+/* 劇院模式：只在電腦生效。側欄收起、影片撐滿視窗寬度（高度最多一個畫面），標題與其他內容排在影片下面 */
+.watch .theater-button { display: none; }
+@media (min-width: 901px) and (pointer: fine) {
+  .watch .theater-button { display: grid; order: 1; }
+  .watch .video-controls-fullscreen-button { order: 2; }
+  html.theater .shell { grid-template-columns: minmax(0, 1fr); }
+  html.theater .rail { display: none; }
+  html.theater .page.watch { max-width: none; padding: 0 0 64px; }
+  html.theater .watch-stage { order: -1; background: #000; }
+  html.theater .watch .stage:not(.is-fs) { border-radius: 0; background: #000; }
+  html.theater .watch .stage:not(.is-fs) .vjs-skin { aspect-ratio: auto; height: min(56.25vw, 100dvh); }
+  html.theater .watch > :not(.watch-stage) { box-sizing: border-box; width: 100%; max-width: 1240px; padding: 0 32px; margin: 0 auto; }
+}
+
+/* 進度條滑過時的段落標題：外觀原本最寬約 110～140px、超過就截成「…」。放寬，還是太長就換行 */
+.vjs-skin .media-slider-preview { --media-slider-preview-max-width: min(360px, 100cqi); }
+.vjs-skin .media-time-slider-preview-content { width: max-content; }
+.vjs-skin .media-time-slider-chapter-title { white-space: normal; overflow: visible; text-overflow: clip; text-align: center; overflow-wrap: anywhere; }

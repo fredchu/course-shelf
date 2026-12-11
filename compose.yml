@@ -1,0 +1,12 @@
+services:
+  course-shelf:
+    build: .
+    image: course-shelf:latest
+    container_name: course-shelf
+    network_mode: host          # 只綁 127.0.0.1:8850；要從別的裝置看，請用 Tailscale 之類的私人網路轉過來
+    restart: unless-stopped
+    volumes:
+      - ./state:/state
+      # 預設讀本機資料夾；放在 NAS 等其他位置時，用不進 git 的 compose.override.yml 換掉這兩行
+      - ./media/shelf:/shelf:ro
+      - ./media/courses:/courses:ro

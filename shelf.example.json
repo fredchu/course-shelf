@@ -1,0 +1,23 @@
+{
+  "labels": {
+    "talks": {"color": "#44526E", "mark": "講"},
+    "club": {"color": "#5C6E22", "mark": "讀"}
+  },
+  "groups": [
+    {"id": "club", "unit": "集", "ids": ["club"]},
+    {"id": "series", "unit": "集", "default": true},
+    {"id": "sat", "unit": "堂"},
+    {"id": "talks", "unit": "場", "ids": ["talks"]}
+  ],
+  "chapter_layout": {
+    "prefix": "sat-",
+    "group": "sat",
+    "chapters": "章節清單.md",
+    "video": "影片/{n}.mp4",
+    "small": "影片-小/{n}.mp4",
+    "sub": "字幕/{n}.zh.vtt",
+    "handout": "講義/{n} 課程講義.pdf",
+    "sound": "聲音/{n}.m4a",
+    "parts": "段落/{n}.json"
+  }
+}

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- macOS 範例：每天 03:30 把來源資料夾新增或改過的影片換殼搬到課架資料夾（例如 NAS）。
+     把 YOUR_NAME 與各路徑換成你的；不需要的參數整組刪掉。
+     安裝：cp 到 ~/Library/LaunchAgents/ 後 launchctl bootstrap gui/$(id -u) <路徑> -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.example.course-sync</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>/Users/YOUR_NAME/course-shelf/sync/course_sync.py</string>
+    <string>--src</string>
+    <string>/Users/YOUR_NAME/Videos/courses-source</string>
+    <string>--dest</string>
+    <string>/Volumes/NAS/shelf</string>
+    <string>--courses</string>
+    <string>/Volumes/NAS/courses</string>
+    <string>--rules</string>
+    <string>/Users/YOUR_NAME/.config/course-shelf/rules.py</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>3</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/YOUR_NAME/Library/Logs/course-sync.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/YOUR_NAME/Library/Logs/course-sync.log</string>
+</dict>
+</plist>

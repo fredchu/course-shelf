@@ -1,0 +1,109 @@
+export interface VideoOut {
+  id: string
+  kind: 'video' | 'audio'
+  title: string
+  course: string
+  course_title: string
+  chapter: string | null
+  date: string | null
+  has_sub: boolean
+  has_small: boolean
+  has_sound: boolean
+  has_handout: boolean
+  position: number
+  length: number
+  watched_at: number
+  done: boolean
+  stamps: string[]
+  duration_hint: string | null
+  // 舊版後台與存在手機裡的影片資料沒有這兩欄
+  fav?: boolean
+  shelved_at?: number
+}
+
+export interface VideoDetail extends VideoOut {
+  prev: string | null
+  next: string | null
+  // 舊版後台或存在手機裡的影片資料沒有這兩欄
+  prev_video?: VideoOut | null
+  // 影片裡的段落（點時間跳轉）；已下載的舊資料沒有這欄
+  parts?: { start: number; title: string }[]
+  next_video?: VideoOut | null
+}
+
+export interface CourseOut {
+  id: string
+  title: string
+  group: string
+  // 舊版後台與存在手機裡的首頁資料沒有這三欄
+  rank?: number
+  unit?: string
+  label?: { color: string; mark: string } | null
+  total: number
+  done: number
+  last_watched_at: number
+}
+
+export interface Home {
+  ok: boolean
+  problem: string | null
+  resume: VideoOut | null
+  continuing: VideoOut[]
+  // 首頁存在手機裡的上次清單可能沒有這兩欄
+  fresh?: VideoOut[]
+  favorites?: VideoOut[]
+  courses: CourseOut[]
+}
+
+export interface CourseDetail {
+  course: CourseOut
+  chapters: { title: string; videos: VideoOut[] }[]
+}
+
+export interface Progress {
+  position: number
+  length: number
+  watched_at: number
+}
+
+async function get<T>(path: string): Promise<T> {
+  // 最多等 15 秒：卡住時要看到錯誤和重試的機會，不是永遠停在「載入中」
+  const res = await fetch(path, { signal: AbortSignal.timeout(15000) }).catch(e => {
+    throw new Error(e?.name === 'TimeoutError' ? '等太久沒回應，請重新整理再試' : '連不上伺服器')
+  })
+  if (!res.ok) throw new Error(res.status === 404 ? '找不到' : `伺服器回 ${res.status}`)
+  return res.json()
+}
+
+export const api = {
+  home: () => get<Home>('/api/home'),
+  course: (cid: string) => get<CourseDetail>(`/api/courses/${encodeURIComponent(cid)}`),
+  video: (vid: string) => get<VideoDetail>(`/api/videos/${encodeURIComponent(vid)}`),
+  saveProgress: async (vid: string, p: Progress): Promise<boolean> => {
+    const res = await fetch(`/api/progress/${encodeURIComponent(vid)}`, {
+      method: 'POST',
+      keepalive: true,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(p),
+    })
+    if (!res.ok) throw new Error(`進度沒存到（${res.status}）`)
+    return (await res.json()).applied
+  },
+  favorite: async (vid: string, on: boolean): Promise<void> => {
+    const res = await fetch(`/api/favorites/${encodeURIComponent(vid)}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ on }),
+    })
+    if (!res.ok) throw new Error(`收藏沒存到（${res.status}）`)
+  },
+}
+
+export const media = {
+  video: (vid: string) => `/api/media/${encodeURIComponent(vid)}/video`,
+  small: (vid: string) => `/api/media/${encodeURIComponent(vid)}/small`,
+  sound: (vid: string) => `/api/media/${encodeURIComponent(vid)}/sound`,
+  sub: (vid: string) => `/api/media/${encodeURIComponent(vid)}/sub.vtt`,
+  poster: (vid: string) => `/api/media/${encodeURIComponent(vid)}/poster.jpg`,
+  handout: (vid: string) => `/api/media/${encodeURIComponent(vid)}/handout.pdf`,
+}

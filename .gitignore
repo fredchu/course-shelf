@@ -1,0 +1,15 @@
+spike/*.mp4
+spike/log.jsonl
+node_modules
+*.tsbuildinfo
+spike/*.vtt
+web/dist/
+state/
+.env
+__pycache__/
+.impeccable/review/
+.impeccable/
+# 私人部署設定，不進 git
+compose.override.yml
+shelf.json
+media/
