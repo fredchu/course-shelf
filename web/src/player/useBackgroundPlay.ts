@@ -48,15 +48,26 @@ export function useBackgroundPlay(
     const syncMute = () => { if (dual && !hidden()) v.muted = unlocked && !audio.paused }
     const follow = () => {
       if (Math.abs(audio.currentTime - v.currentTime) > 0.3) audio.currentTime = v.currentTime
-      audio.playbackRate = v.playbackRate
+      settle()
     }
     // 跳轉後兩邊重新開始播的時間點不同，常差零點幾秒，嘴形就對不上。
-    // 小落差不跳（跳一次又要重新緩衝，會再差一次），改讓聲音快或慢一成慢慢追上；差超過一秒才直接跳
+    // 小落差不跳（跳一次又要重新緩衝，會再差一次），改讓聲音快或慢一成慢慢追上；差超過一秒才直接跳。
+    // iPhone 每改一次聲音速度都可能斷一下，回報的影片時間又有約 0.1 秒的誤差：
+    // 落差連續約一秒都超過 0.2 秒才開始調，追到 0.05 秒內或追過頭才恢復，一次落差只改兩次速度
+    let nudging = 0 // 0＝沒在調；1＝聲音超前、放慢中；-1＝聲音落後、加快中
+    let drifting = 0
+    const settle = () => { nudging = 0; drifting = 0; audio.playbackRate = v.playbackRate }
     const nudge = () => {
       const diff = audio.currentTime - v.currentTime
-      if (Math.abs(diff) > 1) { audio.currentTime = v.currentTime; audio.playbackRate = v.playbackRate }
-      else if (Math.abs(diff) > 0.08) audio.playbackRate = v.playbackRate * (diff > 0 ? 0.9 : 1.1)
-      else if (audio.playbackRate !== v.playbackRate) audio.playbackRate = v.playbackRate
+      if (Math.abs(diff) > 1) { audio.currentTime = v.currentTime; settle(); return }
+      if (nudging) {
+        if (Math.abs(diff) < 0.05 || Math.sign(diff) !== nudging) settle()
+        return
+      }
+      drifting = Math.abs(diff) > 0.2 ? drifting + 1 : 0
+      if (drifting < 4) return
+      nudging = Math.sign(diff)
+      audio.playbackRate = v.playbackRate * (nudging > 0 ? 0.9 : 1.1)
     }
 
     // 從背景回來、影片還沒追上聲音之前為 true。這段期間只准影片追聲音，不准聲音追影片：
@@ -95,7 +106,7 @@ export function useBackgroundPlay(
       audio.currentTime = v.currentTime
     }
     const onMeta = () => { if (unlocked && resync && !hidden()) catchUp() }
-    const onRate = () => { if (unlocked) audio.playbackRate = v.playbackRate }
+    const onRate = () => { if (unlocked) settle() }
     // 影片正在跳轉或還在等資料時不校正：回前景時影片剛跳到聲音的位置、還沒追上，拉回聲音會讓同一段重播
     const onDrift = () => {
       if (!unlocked || hidden()) return
