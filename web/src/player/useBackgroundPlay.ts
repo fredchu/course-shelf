@@ -64,15 +64,20 @@ export function useBackgroundPlay(
       audio.playbackRate = v.playbackRate
     }
 
-    // 一進頁面就先載入聲音，第一次按播放時聲音才不會晚好幾秒才出來
-    if (dual) audio.src = src
+    // 一進頁面就先載入聲音，而且直接從續播點載，第一次按播放時聲音才不會晚好幾秒才出來
+    if (dual) { audio.src = src; if (video.position > 0) audio.currentTime = video.position }
+    // 影片還沒拿到長度前，續播點還沒套上、影片停在 0 秒：這時按播放，聲音從續播點開始，
+    // 等續播的跳轉發生時不拉聲音，改讓畫面追過來（實機量過：否則先聽到開頭幾秒才跳走）
+    let starting = false
     // iPhone 同時只讓一個有聲音的播放器播：影片沒靜音就開始播，會把剛起步的聲音中止（AbortError，實機量過），
     // 所以叫聲音播之前先把影片靜音；聲音播不起來再讓影片出聲
     const unlock = () => {
       if (unlocked || !dual) return
       unlocked = true
       log(t().logUnlock, v, audio)
-      if (Math.abs(audio.currentTime - v.currentTime) > 0.3) audio.currentTime = v.currentTime
+      starting = v.readyState < 1 && video.position > 0
+      const from = starting ? video.position : v.currentTime
+      if (Math.abs(audio.currentTime - from) > 0.3) audio.currentTime = from
       v.muted = true
       void audio.play().then(() => { if (v.paused) audio.pause(); else follow() }, () => { unlocked = false; v.muted = false })
     }
@@ -122,6 +127,8 @@ export function useBackgroundPlay(
       chaseTo = null
       if (audio.paused) return
       leading = true
+      // 只認跳到聲音附近的那一次（續播點）；續播沒發生、之後使用者自己跳的照一般跳轉處理
+      if (starting) { starting = false; if (Math.abs(audio.currentTime - v.currentTime) < 5) { settle(); return } }
       settle()
       audio.currentTime = v.currentTime
     }

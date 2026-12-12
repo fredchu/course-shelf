@@ -11,6 +11,8 @@
 
 - 手機第一次按播放時聲音晚約 0.4 秒才出來：聲音預載的是檔案開頭。現在影片跳到續播點時，聲音也先跳過去預載。
   On phones, sound came about 0.4 s late on the first play because the audio preloaded the start of the file. The audio now jumps to the resume point with the video and preloads there.
+- 手機一打開播放頁就馬上按播放，會先聽到影片開頭幾秒才跳到續播點：影片還沒套上續播點時，聲音從 0 秒開始播。現在聲音直接從續播點播，畫面再追過來。
+  Pressing play right after opening a video on a phone first played a few seconds from the very start before jumping to the resume point, because the audio started at 0 s before the video had applied it. The audio now starts at the resume point and the picture catches up.
 
 ## 0.4.0 - 2026-12-12
 
