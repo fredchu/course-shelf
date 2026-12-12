@@ -1,0 +1,85 @@
+#!/bin/sh
+# Explicitly requested learning-card writes only. Config is data, never shell code.
+fail() {
+  printf '%s / %s' "$2" "$3" | tr '\r\n' '  ' >&2
+  printf '\n' >&2
+  exit "$1"
+}
+usage() {
+  printf '%s\n' 'Usage: course-shelf-cards import <video id> <card.json> | grade <video id> <prompt id> <grade.md> | help'
+}
+url_set=${COURSE_SHELF_URL+x}
+config=${XDG_CONFIG_HOME:-$HOME/.config}/course-shelf/agent.env
+if [ -r "$config" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in ''|'#'*|*=*) ;; *) continue ;; esac
+    line=${line%"$(printf '\r')"}
+    key=${line%%=*}; value=${line#*=}
+    case $value in
+      \"*) rest=${value#\"}; value=\"${rest%%\"*}\" ;;
+      \'*) rest=${value#\'}; value=\'${rest%%\'*}\' ;;
+      *) value=${value%%[[:space:]]#*}; value=${value%"${value##*[![:space:]]}"} ;;
+    esac
+    case $value in \"*\") value=${value#\"}; value=${value%\"} ;; \'*\') value=${value#\'}; value=${value%\'} ;; esac
+    case $key in
+      COURSE_SHELF_URL) [ "$url_set" = x ] || COURSE_SHELF_URL=$value ;;
+    esac
+  done < "$config"
+fi
+COURSE_SHELF_URL=${COURSE_SHELF_URL-http://127.0.0.1:8850}
+COURSE_SHELF_URL=${COURSE_SHELF_URL%/}
+cmd=${1-help}
+[ "$#" -eq 0 ] || shift
+case $cmd in
+  help|-h|--help) [ "$#" -eq 0 ] || fail 64 'Unexpected extra arguments' '多餘的參數'; usage; exit 0 ;;
+  import) [ "$#" -eq 2 ] || fail 64 'Expected video id and card file' '需要影片代號與卡片檔案' ;;
+  grade) [ "$#" -eq 3 ] || fail 64 'Expected video id, prompt id and grade file' '需要影片代號、作答區代號與批改檔案' ;;
+  *) usage >&2; fail 64 "Unknown subcommand: $cmd" "未知的子指令：$cmd" ;;
+esac
+case $1 in ''|*[!A-Za-z0-9_-]*) fail 4 'Invalid video id' '無效的影片代號' ;; esac
+path=/api/agent/cards/$1
+if [ "$cmd" = grade ]; then
+  case $2 in ''|*[!A-Za-z0-9_-]*) fail 4 'Invalid prompt id' '無效的作答區代號' ;; esac
+  [ "${#2}" -le 32 ] || fail 4 'Invalid prompt id length' '無效的作答區代號長度'
+  path=$path/grades/$2
+  file=$3
+else
+  file=$2
+fi
+[ -f "$file" ] && [ -r "$file" ] || fail 4 'Cannot read input file' '無法讀取輸入檔案'
+umask 077
+work=$(mktemp -d "${TMPDIR:-/tmp}/course-shelf-cards.XXXXXX" 2>/dev/null) || fail 2 'Cannot create temporary directory' '無法建立暫存目錄'
+trap 'rm -rf "$work"' 0
+trap 'exit 2' HUP INT TERM
+# Read bytes rather than lines: preserve trailing newlines, control bytes and UTF-8.
+# POSIX utilities only; no Python or jq dependency. Separate steps check failures.
+if [ "$cmd" = grade ]; then
+  LC_ALL=C od -An -v -tu1 < "$file" > "$work/bytes" || fail 4 'Cannot read grade file' '無法讀取批改檔案'
+  LC_ALL=C awk '
+    BEGIN { printf "{\"grade\":\"" }
+    { for (i = 1; i <= NF; i++) {
+        n = $i + 0
+        if (n < 32 || n == 34 || n == 92) printf "\\u%04x", n
+        else printf "%c", n
+    } }
+    END { printf "\"}" }
+  ' "$work/bytes" > "$work/request" || fail 2 'Cannot encode grade' '無法編碼批改'
+else
+  # Copy so curl never interprets an input filename as stdin or an option.
+  cat < "$file" > "$work/request" || fail 4 'Cannot read card file' '無法讀取卡片檔案'
+fi
+status=$(curl -sS --max-time 30 -X PUT -H 'Content-Type: application/json' --data-binary "@$work/request" -o "$work/body" -w '%{http_code}' "$COURSE_SHELF_URL$path" 2>"$work/error")
+if [ "$?" -ne 0 ] || [ "$status" = 000 ]; then
+  fail 2 "Connection failed; check COURSE_SHELF_URL=$COURSE_SHELF_URL" "連線失敗；請檢查 COURSE_SHELF_URL=$COURSE_SHELF_URL"
+fi
+case $status in
+  2??) ;;
+  404|422)
+    cat "$work/body" >&2; printf '\n' >&2
+    fail 4 'Not found or invalid card/grade (details above)' '找不到或卡片／批改無效（詳情見上方）' ;;
+  *) snippet=$(dd if="$work/body" bs=1 count=200 2>/dev/null | tr '\r\n' '  ')
+     fail 5 "HTTP $status: $snippet" "HTTP $status：$snippet" ;;
+esac
+first=$(LC_ALL=C tr -d '[:space:]' < "$work/body" | dd bs=1 count=1 2>/dev/null)
+case $first in '{'|'[') ;; *) fail 5 'Expected a JSON response' '預期收到 JSON 回應' ;; esac
+cat "$work/body"
