@@ -444,8 +444,6 @@ a.section-meta { color: var(--ink-soft); text-decoration: underline; text-underl
 .card-answer textarea { width: 100%; min-height: 100px; padding: 10px; resize: vertical; border: 1px solid var(--manila-line); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: 400 16px/1.6 var(--sans); }
 .card-prose p { margin: 0; white-space: pre-wrap; }
 .card-stale { padding-top: 16px; }
-@media (min-width: 1200px) and (pointer: fine) {
-  html:not(.theater) .watch-panels > #panel-card { flex: 1; }
 /* 全部備註頁與匯出對話框：沿用紙白卡片、細線與 44px 觸控高度 */
 .notes-page .section-head { margin-bottom: 0; }
 .notes-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
