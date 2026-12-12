@@ -18,6 +18,7 @@ export function CardPanel({ video }: { video: VideoDetail }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [all, setAll] = useState(false)
   const [time, setTime] = useState(() => document.querySelector<HTMLVideoElement>('.watch-stage video')?.currentTime ?? 0)
+  const [viewId, setViewId] = useState<string | null>(null)
   useEffect(() => {
     const tick = (event: Event) => {
       const player = event.target as HTMLVideoElement
@@ -26,7 +27,10 @@ export function CardPanel({ video }: { video: VideoDetail }) {
     document.addEventListener('timeupdate', tick, true)
     return () => document.removeEventListener('timeupdate', tick, true)
   }, [])
-  const segment = data && currentSegment(data.card.segments, time, editing)
+  const playing = data && currentSegment(data.card.segments, time)
+  // 碰過學習卡就固定在那一段，免得讀題讀到一半被換掉；播到下一段只出一行提示，按了才換
+  const segment = data && currentSegment(data.card.segments, time, editing ?? viewId)
+  const pin = () => { if (!viewId && segment) setViewId(segment.id) }
   const jump = (at: number) => {
     const player = document.querySelector<HTMLVideoElement>('.watch-stage video')
     if (!player) return
@@ -35,21 +39,23 @@ export function CardPanel({ video }: { video: VideoDetail }) {
     const stage = document.querySelector('.watch-stage')
     if (stage && stage.getBoundingClientRect().top < 0) stage.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
-  return <aside className="card learning-card" data-bg-ignore aria-labelledby="h-card">
+  return <aside className="card learning-card" data-bg-ignore aria-labelledby="h-card" onPointerDown={pin} onFocus={pin}>
     <header><h2 id="h-card">{messages.learningCard}</h2>
       {pending > 0 && <span className="num" role="status">{messages.notesPending(pending)}</span>}
     </header>
     {storageFailed && <p className="notes-warning" role="alert">{messages.notesStorageFailed}</p>}
     {!data ? <p className="notes-empty" role="status">{messages.cardEmpty}</p> : <>
       <button type="button" className="card-toggle" aria-expanded={all} onClick={() => setAll(!all)}>{all ? messages.cardCurrentOnly : messages.cardShowAll}</button>
+      {!all && playing && segment && playing.id !== segment.id && <button type="button" className="card-next" onClick={() => setViewId(playing.id)}>
+        {messages.cardNextSegment(playing.title)} →</button>}
       {(all ? data.card.segments : segment ? [segment] : []).map(item => <section className="card-prompt" key={item.id}>
         <h3>{item.title} <span className="num card-range">{clock(item.start)}–{clock(item.end)}</span></h3>
+        <ol>{item.questions.map((question, index) => <li key={index}>{question}</li>)}</ol>
+        <AnswerBox onEditing={setEditing} video={video.id} prompt={item.id} answer={data.answers[item.id]} />
+        {item.hint && <p className="card-hint">{item.hint}</p>}
         {item.beats?.map((beat, index) => <button type="button" className="card-beat" key={index} onClick={() => jump(beat.at)}>
           <span className="num">{clock(beat.at)}</span><span>{beat.text}</span>
         </button>)}
-        {item.hint && <p className="card-hint">{item.hint}</p>}
-        <ol>{item.questions.map((question, index) => <li key={index}>{question}</li>)}</ol>
-        <AnswerBox onEditing={setEditing} video={video.id} prompt={item.id} answer={data.answers[item.id]} />
       </section>)}
       {all && data.card.exercises?.map(item => <section className="card-prompt" key={item.id}>
         <h3>{item.title}</h3><Paragraphs text={item.body} />
@@ -59,7 +65,7 @@ export function CardPanel({ video }: { video: VideoDetail }) {
       {Object.values(data.answers).some(answer => answer.stale) && <section className="card-stale">
         <h3>{messages.cardStale}</h3>
         {Object.entries(data.answers).filter(([, answer]) => answer.stale).map(([id, answer]) => <section className="card-prompt" key={id}>
-          <h4>{id}</h4><p>{messages.cardAnswer}</p><Paragraphs text={answer.answer} />
+          <p>{messages.cardAnswer}</p><Paragraphs text={answer.answer} />
           <Grade answer={answer} />
         </section>)}
       </section>}

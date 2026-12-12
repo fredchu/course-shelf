@@ -21,7 +21,7 @@ export function parse(path: string): Route {
 export const href = {
   home: () => '/',
   course: (cid: string) => `/c/${encodeURIComponent(cid)}`,
-  watch: (vid: string) => `/v/${encodeURIComponent(vid)}`,
+  watch: (vid: string, at?: number) => `/v/${encodeURIComponent(vid)}${at === undefined ? '' : `?t=${Math.floor(at)}`}`,
   saved: () => '/saved',
   favs: () => '/favs',
   notes: () => '/notes',

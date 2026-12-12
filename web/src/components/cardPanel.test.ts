@@ -84,3 +84,16 @@ test('all-segments view ends with plain text notes and retains exercise body', (
   expect(paragraphs.map(node => node.props.children)).toEqual(['First paragraph', '<script>plain text</script>'])
   expect(nodes((prose.type as Function)(prose.props)).some(node => node.props.dangerouslySetInnerHTML)).toBe(false)
 })
+
+test('touching the card pins its segment; moving on only offers a switch button', () => {
+  let tree = renderPanel()
+  tree.props.onPointerDown()
+  ui.states[2] = 70
+  tree = renderPanel()
+  expect(nodes(tree).some(node => node.props.prompt === 's0')).toBe(true)
+  const next = nodes(tree).find(node => node.props.className === 'card-next')!
+  next.props.onClick()
+  tree = renderPanel()
+  expect(nodes(tree).some(node => node.props.prompt === 's2')).toBe(true)
+  expect(nodes(tree).some(node => node.props.className === 'card-next')).toBe(false)
+})

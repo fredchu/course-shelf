@@ -167,7 +167,7 @@ export function Notes() {
                           <div className="notes-item-head">
                             {note.orphan
                               ? <span className="note-time num">{clock(note.at)}</span>
-                              : <a className="note-time num" href={href.watch(note.video)} onClick={onLink}>{clock(note.at)}</a>}
+                              : <a className="note-time num" href={href.watch(note.video, note.at)} onClick={onLink}>{clock(note.at)}</a>}
                             {note.part_title && <span className="note-part">{note.part_title}</span>}
                           </div>
                           <p className={`note-body${note.text ? '' : ' is-empty'}`}>

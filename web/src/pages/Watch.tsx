@@ -2,7 +2,7 @@ import { FileDown, FileText, SkipForward, Star } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, media, type VideoDetail, type VideoOut } from '../api'
 import { Label, Stamps } from '../components/Marks'
-import { hasLocalCard } from '../notes'
+import { hasLocalCard, useNotes } from '../notes'
 import { CardPanel } from '../components/CardPanel'
 import { NotesPanel } from '../components/Notes'
 import { SaveButton } from '../components/SaveButton'
@@ -35,6 +35,12 @@ export function Watch({ vid }: { vid: string }) {
         else if (stored) { video = stored; online.catch(() => undefined) }
         else video = await online
         video = withLocalProgress(video)
+        // 從備註頁點時間進來（/v/x?t=秒）：這次從那一刻開始播，網址拿掉 t，重新整理就回到平常的續播點
+        const startAt = Number(new URLSearchParams(location.search).get('t'))
+        if (startAt > 0) {
+          video = { ...video, position: startAt }
+          history.replaceState(history.state, '', location.pathname)
+        }
         const src = await localSrc(vid)
         const sub = video.has_sub ? (src ? await localSub(vid) : media.sub(vid)) : null
         // 有小檔就播小檔（手機、電腦都一樣）：課程影片畫面看不出差別，資料量只有四分之一，跳轉重新下載也快
@@ -139,9 +145,10 @@ export function Watch({ vid }: { vid: string }) {
 function WatchPanels({ video }: { video: VideoDetail }) {
   const messages = useT()
   const hasCard = video.has_card || hasLocalCard(video.id)
+  const noteCount = useNotes(video.id).length
   const tabs = [
     ...(video.parts?.length ? [{ id: 'parts', label: messages.parts }] : []),
-    { id: 'notes', label: messages.notes },
+    { id: 'notes', label: noteCount ? `${messages.notes} ${noteCount}` : messages.notes },
     ...(hasCard ? [{ id: 'card', label: messages.learningCard }] : []),
   ]
   const [active, setActive] = useState(tabs[0].id)

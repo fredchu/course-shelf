@@ -415,12 +415,12 @@ a.section-meta { color: var(--ink-soft); text-decoration: underline; text-underl
 .notes-panel button:hover { background: var(--manila-deep); }
 .notes-panel .note-time { font-family: var(--num); font-weight: 700; flex: none; }
 .note-text { width: 100%; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
-.note-text.is-empty, .notes-empty { color: var(--ink-soft); }
+.note-text.is-empty, .notes-empty { color: var(--manila-ink); font-style: italic; }
 .notes-panel textarea { width: 100%; min-height: 100px; padding: 10px; resize: vertical; border: 1px solid var(--manila-line); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: 400 16px/1.6 var(--sans); }
 .note-shot { display: block; width: 100%; height: auto; border-radius: var(--radius); }
 .note-actions, .note-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 13px; }
-.note-actions button { border: 1px solid var(--manila-line); }
-.note-actions button[aria-pressed='true'] { border-color: var(--green); background: var(--manila-deep); }
+.note-actions button { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--manila-line); }
+.note-actions button[aria-pressed='true'] { text-decoration: none; box-shadow: inset 0 0 0 2px var(--green); background: var(--manila-deep); font-weight: 700; }
 .notes-panel .note-delete, .notes-warning { color: var(--warn); }
 .notes-empty { margin: 12px 0; font-size: 14px; }
 
@@ -437,7 +437,8 @@ a.section-meta { color: var(--ink-soft); text-decoration: underline; text-underl
 .card-range { display: inline-block; font-size: 14px; font-weight: 400; }
 .card-beat { display: flex; align-items: baseline; gap: 12px; width: 100%; }
 .card-beat .num { flex: none; }
-.card-hint { color: var(--ink-soft); white-space: pre-wrap; }
+.card-hint { color: var(--manila-ink); font-style: italic; white-space: pre-wrap; }
+.learning-card .card-next { width: 100%; margin-top: 8px; background: var(--manila-deep); font-weight: 700; }
 .card-prompt ol { margin: 0; padding-left: 24px; }
 .card-answer, .card-grade, .card-prose { display: grid; gap: 8px; }
 .card-answer label { display: grid; gap: 8px; font-size: 14px; }
@@ -487,6 +488,9 @@ a.section-meta { color: var(--ink-soft); text-decoration: underline; text-underl
 .notes-item .note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .notes-item .note-body.is-empty { color: var(--ink-soft); }
 .notes-item .note-shot { max-width: 360px; border: 1px solid var(--line); }
+.notes-item .note-actions button { min-height: 44px; padding: 8px 10px; border: 0; border-radius: var(--radius); background: transparent; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.notes-item .note-actions button:hover { background: rgba(27, 27, 27, 0.06); }
+.notes-item .note-delete { color: var(--warn); }
 
 .export-dialog {
   width: min(460px, calc(100% - 32px)); padding: 0;

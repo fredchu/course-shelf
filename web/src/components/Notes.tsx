@@ -70,7 +70,7 @@ function NoteRow({ note, parts = [] }: { note: Note; parts: VideoDetail['parts']
         clearTimeout(timer.current)
         timer.current = setTimeout(flush, 800)
       }} onBlur={() => { flush(); setEditing(false) }} />
-      : <button type="button" className={`note-text${note.text ? '' : ' is-empty'}`} aria-label={messages.editNote}
+      : <button type="button" className={`note-text${note.text ? '' : ' is-empty'}`} aria-label={messages.editNoteText(note.text || messages.bookmark)}
         onClick={() => { setText(note.text); setEditing(true) }}>{note.text || messages.bookmark}</button>}
     {note.shot === 'ok' && <img className="note-shot" loading="lazy" src={`/api/notes/shot/${encodeURIComponent(note.id)}.jpg?v=${note.updated_at}`} alt={messages.noteShotAlt(clock(note.at))} />}
     {note.shot === 'failed' && <p className="notes-warning">{messages.noteShotFailed(shotReason)}</p>}

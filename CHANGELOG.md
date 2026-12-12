@@ -21,6 +21,8 @@
 
 ### 修正 Fixes
 
+- 介面審查後的修正：備註頁點時間會從那一刻開始播；學習卡把題目和作答框放在最前面，碰過卡就固定在那一段，影片播到下一段只出一行「換過去」；「備註」分頁標示幾則；備註按鈕改名為「時間改成現在」「套用整段」並改成較輕的文字鈕；黃卡上的灰字改深色以符合對比標準；備註頁失聯備註的刪除鈕補上樣式。
+  Fixes from the UI review: times on the notes page now start playback at that moment; the learning card puts questions and the answer box first, stays on the segment you touched and only offers a "switch" line when the video moves on; the Notes tab shows a count; note actions are renamed and lighter; grey text on manila cards now meets contrast; delete buttons for orphaned notes on the notes page are styled.
 - iPhone 倒轉後畫面有時停在同一格不動，聲音和字幕照走（實機重現，H.264、HEVC 都會）：現在連續 2 秒沒畫出新畫面，就自動讓影片原地重跳，還不行就讓影片停一下再播，聲音不受影響。背景播放紀錄也會記下每秒畫出幾格。
   On iPhone the picture sometimes froze on one frame after rewinding while sound and subtitles kept going (reproduced on device with both H.264 and HEVC). If no new frame is shown for 2 seconds, the video now re-seeks in place, then pauses and resumes it if needed, without touching the sound. The background-play log also records frames shown per second.
 - 手機一打開播放頁就按播放，聲音先從續播點出來，接著又被拉回影片開頭，等畫面跳到續播點才再跳回去：影片在 0 秒開始播時，聲音被拉去對齊 0 秒。現在等到續播跳轉之前，都不讓 0 秒的影片拉動聲音。
