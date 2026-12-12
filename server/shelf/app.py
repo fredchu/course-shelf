@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from .agent import add_agent_routes
 from .catalog import Catalog, load_settings, scan
+from .cards import add_card_routes
 from .notes import add_note_routes
 from .store import Store
 
@@ -287,6 +288,7 @@ def create_app() -> FastAPI:
         headers = {'Cache-Control': 'public, max-age=3600'} if asset == 'sub.vtt' else None
         return FileResponse(path, media_type=mime, headers=headers)
 
+    add_card_routes(app, require_video=require_video)
     add_note_routes(app, require_video=require_video, read_parts=read_parts, state=state)
     add_agent_routes(app, video_out=video_out, require_video=require_video, require_course=require_course,
                      load_progress=load_progress, read_parts=read_parts)

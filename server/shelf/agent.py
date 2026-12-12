@@ -1,15 +1,23 @@
-"""給 AI 助手的唯讀介面：看到哪、前後字幕、整堂字幕、單支影片資訊。只讀不寫。"""
+"""給 AI 助手的課程、備註與學習卡介面。"""
 from datetime import datetime
+import json
 import time
 
-from fastapi import HTTPException, Query
+from fastapi import HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
+from pydantic import BaseModel, StrictStr
 
+from .cards import card_data, prompt_ids, read_card, require_prompt_id
 from .transcript import clock, merge_lines, parse_vtt, part_at, part_ranges
 
 BEFORE, AFTER = 180, 60
 HELP = ('/api/agent/text/<id>?part=<n> 取整支或某段字幕；/api/agent/video/<id> 取段落與上下堂；'
-        '/api/agent/search?q=<字詞> 找影片；/api/agent/course?c=<課程 id 或名稱> 列整門課')
+        '/api/agent/search?q=<字詞> 找影片；/api/agent/course?c=<課程 id 或名稱> 列整門課；'
+        '/api/agent/notes?video=&course=&limit= 讀影片備註；/api/agent/card/<id> 讀學習卡與答案')
+
+
+class GradeIn(BaseModel):
+    grade: StrictStr
 
 
 def _hms(text):
@@ -110,17 +118,20 @@ def add_agent_routes(app, *, video_out, require_video, require_course, load_prog
         hits.sort(key=lambda v: (0, -at(v)) if at(v) else (1, rank.get(v.id, 0)))
         return dict(results=[summary(catalog, v, progress) for v in hits[:30]])
 
-    @app.get('/api/agent/course')
-    def course(c: str = Query(..., min_length=1)):
-        catalog, progress = app.state.catalog, load_progress()
-        key = c.casefold()
+    def resolve_course(catalog, name):
+        key = name.casefold()
         found = [x for x in catalog.courses if key in (x.id.casefold(), x.title.casefold())]
         if not found:
             found = [x for x in catalog.courses if key in x.id.casefold() or key in x.title.casefold()]
         if len(found) != 1:
             raise HTTPException(404, dict(message='Course not found or ambiguous',
                                           courses=[dict(id=x.id, title=x.title) for x in catalog.courses]))
-        chosen, number, chapters = found[0], 0, []
+        return found[0]
+
+    @app.get('/api/agent/course')
+    def course(c: str = Query(..., min_length=1)):
+        catalog, progress = app.state.catalog, load_progress()
+        chosen, number, chapters = resolve_course(catalog, c), 0, []
         for title, ids in chosen.chapters:
             videos = []
             for i, vid in enumerate(ids, 1):
@@ -128,3 +139,48 @@ def add_agent_routes(app, *, video_out, require_video, require_course, load_prog
                 videos.append(dict(summary(catalog, catalog.videos[vid], progress), number=number, number_in_chapter=i))
             chapters.append(dict(title=title, videos=videos))
         return dict(course=dict(id=chosen.id, title=chosen.title), chapters=chapters)
+
+    @app.get('/api/agent/notes')
+    def notes(video: str | None = None, course: str | None = None,
+              limit: int = Query(10, ge=1, le=200)):
+        catalog = app.state.catalog
+        course_id = resolve_course(catalog, course).id if course is not None else None
+        cached, out = {}, []
+        for note in app.state.store.notes(video, course_id, limit):
+            vid = note['video']
+            if vid not in cached:
+                source = catalog.videos.get(vid)
+                cached[vid] = (cues_of(source), part_ranges(read_parts(source), None)) if source else (None, [])
+            cues, ranges = cached[vid]
+            index = part_at(ranges, note['at'])
+            part = {key: ranges[index][key] for key in ('number', 'title')} if index is not None else None
+            context_note = 'orphan' if vid not in catalog.videos else 'no_sub' if cues is None else None
+            out.append(dict(
+                id=note['id'], video=vid, video_title=note['video_title'], course=note['course'],
+                course_title=note['course_title'], clock=clock(note['at']), at=note['at'], scope=note['scope'],
+                part=part, text=note['text'], is_bookmark=not note['text'].strip(),
+                shot_url=f"/api/notes/shot/{note['id']}.jpg" if note['shot'] == 'ok' else None,
+                context='\n'.join(merge_lines(cues, max(0, note['at'] - 60), note['at'] + 30)) if cues else '',
+                context_note=context_note,
+                created_at=datetime.fromtimestamp(note['created_at'] / 1000).astimezone().isoformat(timespec='milliseconds'),
+            ))
+        return dict(notes=out, help=HELP)
+
+    @app.get('/api/agent/card/{vid}')
+    def get_card(vid: str):
+        return card_data(app.state.store, vid)
+
+    @app.put('/api/agent/cards/{vid}')
+    async def put_card(vid: str, request: Request):
+        require_video(app.state.catalog, vid)
+        data = await read_card(request)
+        return dict(version=app.state.store.put_card(vid, data['title'], json.dumps(data, ensure_ascii=False)))
+
+    @app.put('/api/agent/cards/{vid}/grades/{prompt}')
+    def put_grade(vid: str, prompt: str, body: GradeIn):
+        require_prompt_id(prompt)
+        data = card_data(app.state.store, vid)
+        if prompt not in prompt_ids(data['card']):
+            raise HTTPException(404, 'Prompt not found in current card')
+        app.state.store.put_grade(vid, prompt, body.grade, int(time.time() * 1000))
+        return dict(ok=True)
