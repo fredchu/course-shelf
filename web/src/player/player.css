@@ -113,7 +113,6 @@ kbd {
   html:not(.theater) .watch > .watch-panels { grid-column: 2; grid-row: 2; contain: size; min-height: 0; }
   html:not(.theater) .watch-panels > .watch-panel { flex: 1; min-height: 0; overflow: hidden; }
   html:not(.theater) .watch-panel > .card { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
-  html:not(.theater) .watch-panels [data-card-slot] { flex: none; }
   html:not(.theater) .watch-panels .parts h2 { position: sticky; top: -14px; z-index: 1; background: inherit; padding-top: 14px; margin-top: -14px; }
 }
 
