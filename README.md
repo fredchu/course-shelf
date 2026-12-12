@@ -165,15 +165,23 @@ python3 sync/course_sync.py --src ~/Videos/source --dest /path/to/shelf --dry-ru
 macOS 每天自動跑：改好 `deploy/course-sync.plist.example` 再用 `launchctl bootstrap` 安裝。
 To run daily on macOS, edit `deploy/course-sync.plist.example` and install it with `launchctl bootstrap`.
 
+## 備註、書籤與學習卡 Notes, bookmarks and learning cards
+
+看課時可以一鍵加書籤（時間自動往前推 3 秒、不暫停播放、不中斷 iPhone 背景聲音）、補文字與伺服器截圖、離線新增後自動補送，並在「全部備註」頁依課程篩選、匯出 Markdown 壓縮檔或可列印 HTML。影片若匯入了學習卡，播放頁會依段落顯示題目、自動儲存作答並顯示批改。完整格式、匯出選項與介面見 [docs/notes-and-cards.md](docs/notes-and-cards.md)。
+
+Drop a bookmark while watching (recorded 3 s earlier, without pausing or interrupting iPhone background audio), add text and server-side screenshots, edit offline with automatic sync, and filter or export from the All Notes page as a Markdown zip or printable HTML. Videos with a learning card show per-segment prompts, auto-saved answers, and grades on the watch page. See [docs/notes-and-cards.md](docs/notes-and-cards.md) for the full format, export options, and HTTP endpoints.
+
 ## 給 AI 助手 For AI agents
 
-`skills/course-shelf` 是一個 AI 助手技能：`SKILL.md` 告訴助手什麼時候、怎麼查，`bin/course-shelf` 是只讀不寫的指令，只需要 `sh` 和 `curl`，不會改動進度或收藏。它用的是伺服器的 `/api/agent/` 唯讀網址。
-`skills/course-shelf` is an Agent Skill (the folder format Claude Code and other agents load): a `SKILL.md` that tells the assistant when and how to look, and `bin/course-shelf`, a read-only command that needs only `sh` and `curl`. It reads the server's `/api/agent/` endpoints and never changes progress or favourites.
+`skills/course-shelf` 是唯讀的 AI 助手技能：`SKILL.md` 告訴助手什麼時候、怎麼查，`bin/course-shelf` 只讀不寫，只需要 `sh` 和 `curl`，透過伺服器的唯讀介面 `/api/agent/` 讀取播放進度、字幕、影片書籤／備註與學習卡，不會改動進度、收藏或卡片。若要讓助手匯入學習卡或寫回批改，另外安裝寫入技能 `skills/course-shelf-cards`（透過獨立的 `/api/agent-write/` 介面）。
+
+`skills/course-shelf` is a read-only Agent Skill (the folder format Claude Code and other agents load): `SKILL.md` tells the assistant when and how to look, and `bin/course-shelf` needs only `sh` and `curl`, reading playback position, subtitles, video bookmarks/notes, and learning cards via the read-only `/api/agent/` endpoints without changing anything. To let an assistant import learning cards or write grades, install the separate `skills/course-shelf-cards` skill, which writes via `/api/agent-write/`.
 
 裝到 Claude Code ／ Install for Claude Code：
 
 ```sh
 ln -s "$PWD/skills/course-shelf" ~/.claude/skills/course-shelf
+ln -s "$PWD/skills/course-shelf-cards" ~/.claude/skills/course-shelf-cards   # 選用，寫入學習卡與批改 / optional, writes cards & grades
 ```
 
 其他支援這種技能格式的助手：把同一個資料夾連到它們的技能目錄。／ Other agents that read Agent Skills: link the same folder into their skills directory.
