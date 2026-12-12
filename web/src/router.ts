@@ -6,6 +6,7 @@ export type Route =
   | { page: 'watch'; vid: string }
   | { page: 'saved' }
   | { page: 'favs' }
+  | { page: 'notes' }
 
 export function parse(path: string): Route {
   const [, a, b] = path.split('/').map(decodeURIComponent)
@@ -13,6 +14,7 @@ export function parse(path: string): Route {
   if (a === 'v' && b) return { page: 'watch', vid: b }
   if (a === 'saved') return { page: 'saved' }
   if (a === 'favs') return { page: 'favs' }
+  if (a === 'notes') return { page: 'notes' }
   return { page: 'home' }
 }
 
@@ -22,10 +24,11 @@ export const href = {
   watch: (vid: string) => `/v/${encodeURIComponent(vid)}`,
   saved: () => '/saved',
   favs: () => '/favs',
+  notes: () => '/notes',
 }
 
 const listeners = new Set<() => void>()
-window.addEventListener('popstate', () => listeners.forEach(fn => fn()))
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => listeners.forEach(fn => fn()))
 
 export function navigate(to: string) {
   if (to === location.pathname) return
