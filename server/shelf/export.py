@@ -64,8 +64,12 @@ def notes_markdown(groups, *, subs, card, shot_path) -> str:
             lines += ['#### 學習卡', '']
             for prompt, answer, grade_line in _prompts(group):
                 lines += ['##### ' + prompt['title'], '']
-                lines += ['- ' + question for question in prompt['questions']]
-                lines += ['', '我的答案：' + answer, '']
+                if prompt.get('body'):
+                    lines += [prompt['body'], '']
+                if prompt['questions']:
+                    lines += ['- ' + question for question in prompt['questions']]
+                    lines.append('')
+                lines += ['我的答案：' + answer, '']
                 if grade_line:
                     lines += [grade_line, '']
             stale = list(_stale_answers(group))
@@ -105,9 +109,14 @@ def notes_html(groups, *, subs, card, shot_bytes) -> str:
         if card and group.get('card'):
             lines.append('<h4>學習卡</h4>')
             for prompt, answer, grade_line in _prompts(group):
-                lines.append('<h5>' + escape(prompt['title']) + '</h5><ul>')
-                lines += ['<li>' + escape(question) + '</li>' for question in prompt['questions']]
-                lines += ['</ul><p>我的答案：' + escape(answer) + '</p>']
+                lines.append('<h5>' + escape(prompt['title']) + '</h5>')
+                if prompt.get('body'):
+                    lines.append('<p>' + escape(prompt['body']) + '</p>')
+                if prompt['questions']:
+                    lines.append('<ul>')
+                    lines += ['<li>' + escape(question) + '</li>' for question in prompt['questions']]
+                    lines.append('</ul>')
+                lines.append('<p>我的答案：' + escape(answer) + '</p>')
                 if grade_line:
                     lines.append('<p>' + escape(grade_line) + '</p>')
             stale = list(_stale_answers(group))

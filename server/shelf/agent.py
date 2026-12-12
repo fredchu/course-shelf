@@ -125,11 +125,15 @@ def add_agent_routes(app, *, video_out, require_video, require_course, load_prog
         hits.sort(key=lambda v: (0, -at(v)) if at(v) else (1, rank.get(v.id, 0)))
         return dict(results=[summary(catalog, v, progress) for v in hits[:30]])
 
-    def resolve_course(catalog, name):
+    def match_courses(catalog, name):
         key = name.casefold()
         found = [x for x in catalog.courses if key in (x.id.casefold(), x.title.casefold())]
         if not found:
             found = [x for x in catalog.courses if key in x.id.casefold() or key in x.title.casefold()]
+        return found
+
+    def resolve_course(catalog, name):
+        found = match_courses(catalog, name)
         if len(found) != 1:
             raise HTTPException(404, dict(message='Course not found or ambiguous',
                                           courses=[dict(id=x.id, title=x.title) for x in catalog.courses]))
@@ -150,8 +154,20 @@ def add_agent_routes(app, *, video_out, require_video, require_course, load_prog
     @app.get('/api/agent/notes')
     def notes(video: str | None = None, course: str | None = None,
               limit: int = Query(10, ge=1, le=200)):
+        video = video or None
+        course = course or None
         catalog = app.state.catalog
-        course_id = resolve_course(catalog, course).id if course is not None else None
+        if course is not None:
+            found = match_courses(catalog, course)
+            if len(found) == 1:
+                course_id = found[0].id
+            elif not found and app.state.store.notes(None, course, 1):
+                course_id = course
+            else:
+                raise HTTPException(404, dict(message='Course not found or ambiguous',
+                                              courses=[dict(id=x.id, title=x.title) for x in catalog.courses]))
+        else:
+            course_id = None
         cached, out = {}, []
         for note in app.state.store.notes(video, course_id, limit):
             vid = note['video']
@@ -160,7 +176,10 @@ def add_agent_routes(app, *, video_out, require_video, require_course, load_prog
                 cached[vid] = (cues_of(source), part_ranges(read_parts(source), None)) if source else (None, [])
             cues, ranges = cached[vid]
             index = part_at(ranges, note['at'])
-            if index is not None:
+            if note['scope'] == 'part' and note['part_title']:
+                number = ranges[index]['number'] if index is not None and ranges[index]['title'] == note['part_title'] else None
+                part = {'number': number, 'title': note['part_title']}
+            elif index is not None:
                 part = {key: ranges[index][key] for key in ('number', 'title')}
             elif not ranges and note['part_title']:
                 part = {'number': None, 'title': note['part_title']}
@@ -171,7 +190,7 @@ def add_agent_routes(app, *, video_out, require_video, require_course, load_prog
                 id=note['id'], video=vid, video_title=note['video_title'], course=note['course'],
                 course_title=note['course_title'], clock=clock(note['at']), at=note['at'], scope=note['scope'],
                 part=part, text=note['text'], is_bookmark=not note['text'].strip(),
-                shot_url=f"/api/notes/shot/{note['id']}.jpg" if note['shot'] == 'ok' else None,
+                shot_url=f"/api/agent/shot/{note['id']}.jpg" if note['shot'] == 'ok' else None,
                 context='\n'.join(merge_lines(cues, max(0, note['at'] - 60), note['at'] + 30)) if cues else '',
                 context_note=context_note,
                 created_at=_iso_ms(note['created_at']),

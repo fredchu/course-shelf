@@ -105,6 +105,47 @@ def test_shot_locks_per_note_concurrent(client, monkeypatch):
         second = pool.submit(client.post, '/api/notes/note_002/shot')
         assert first.result().json() == {'shot': 'ok', 'shot_error': ''}
         assert second.result().json() == {'shot': 'ok', 'shot_error': ''}
+    assert client.app.state.shot_locks == {}
+
+
+def test_shot_locks_not_created_for_missing_note(client):
+    assert client.post('/api/notes/missing_001/shot').status_code == 404
+    assert client.app.state.shot_locks == {}
+    add_note(client, id='deleted_001', deleted=True)
+    assert client.post('/api/notes/deleted_001/shot').status_code == 404
+    assert client.app.state.shot_locks == {}
+
+
+def test_shot_ffmpeg_semaphore_limits_concurrency(client, monkeypatch):
+    for i in range(1, 4):
+        add_note(client, id=f'note_00{i}')
+    guard = threading.Lock()
+    active = 0
+    max_active = 0
+    two_running = threading.Event()
+    release = threading.Event()
+
+    def run(command, **kwargs):
+        nonlocal active, max_active
+        with guard:
+            active += 1
+            max_active = max(max_active, active)
+            if active == 2:
+                two_running.set()
+        release.wait(timeout=3)
+        Path(command[-1]).write_bytes(b'\xff\xd8jpeg')
+        with guard:
+            active -= 1
+
+    monkeypatch.setattr('shelf.notes.subprocess.run', run)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futures = [pool.submit(client.post, f'/api/notes/note_00{i}/shot') for i in range(1, 4)]
+        assert two_running.wait(timeout=3)
+        release.set()
+        for future in futures:
+            assert future.result().json() == {'shot': 'ok', 'shot_error': ''}
+    assert max_active == 2
+    assert client.app.state.shot_locks == {}
 
 
 def test_shot_409_when_note_changed_or_deleted_during_ffmpeg(client, monkeypatch):
@@ -178,6 +219,7 @@ def test_export_html_inline_images(client, library):
     add_note(client, id='note_002', text='<script>alert("x")</script> & hello')
     response = client.get('/api/notes/export.html?video=first')
     assert response.status_code == 200
+    assert response.headers['content-security-policy'] == "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
     assert response.headers['content-disposition'] == (
         'inline; filename="notes.html"; '
         "filename*=UTF-8''" + quote('同學Q&A 20260602-備註.html', safe='')
@@ -228,16 +270,17 @@ def test_export_card_opt_in(client):
     store = client.app.state.store
     store.put_card('first', '卡片', json.dumps(dict(segments=[
         dict(id='s1', title='第一題', questions=['為什麼？'])], exercises=[
-        dict(id='e1', title='練習', questions=['怎麼做？'])])))
+        dict(id='e1', title='練習', body='<b>比較</b>兩張圖', questions=['怎麼做？'])])))
     store.put_answer('first', 's1', '我的回答', 1)
     store.put_grade('first', 's1', '<b>很好</b>', 2)
     assert '學習卡' not in markdown(client)
     text = markdown(client, 'video=first&card=1')
     for expected in ['#### 學習卡', '第一題', '為什麼？', '我的答案：我的回答',
-                     '批改：<b>很好</b>', '練習', '怎麼做？', '我的答案：（未作答）']:
+                     '批改：<b>很好</b>', '練習', '<b>比較</b>兩張圖', '怎麼做？', '我的答案：（未作答）']:
         assert expected in text
     html = client.get('/api/notes/export.html?video=first&card=1').text
     assert '&lt;b&gt;很好&lt;/b&gt;' in html and '<b>很好</b>' not in html
+    assert '&lt;b&gt;比較&lt;/b&gt;兩張圖' in html and '<b>比較</b>' not in html
 
 
 def test_export_course_includes_moved_videos_in_catalog_order(library):

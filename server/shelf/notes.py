@@ -1,4 +1,5 @@
 """Notes API; offline updates are accepted even for videos no longer in the catalog."""
+from contextlib import contextmanager
 from io import BytesIO
 import json
 from pathlib import Path as FilePath
@@ -19,7 +20,10 @@ from .transcript import parse_vtt
 
 NoteId = Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{8,64}$')]
 MAX_TIMESTAMP_MS = 4102444800000  # 2100-01-01T00:00:00Z
+MAX_TEXT_LEN = 100_000
+MAX_META_LEN = 500
 BEYOND_END_MARKERS = ('received no packets', 'nothing was written', 'output file is empty')
+SHOT_FFMPEG_SEMAPHORE = threading.Semaphore(2)
 
 
 class NoteIn(BaseModel):
@@ -38,22 +42,40 @@ class NoteIn(BaseModel):
     course_title: str
 
 
-def _require_utf8(*values: str) -> None:
-    for value in values:
-        try:
-            value.encode('utf-8')
-        except UnicodeEncodeError as exc:
-            raise HTTPException(422, 'Text contains invalid Unicode characters') from exc
+def _require_utf8(value: str, max_length: int) -> None:
+    if '\x00' in value:
+        raise HTTPException(422, 'Text must not contain NUL characters')
+    if len(value) > max_length:
+        raise HTTPException(422, f'Text must not exceed {max_length} characters')
+    try:
+        value.encode('utf-8')
+    except UnicodeEncodeError as exc:
+        raise HTTPException(422, 'Text contains invalid Unicode characters') from exc
 
 
 def add_note_routes(app, *, require_video, read_parts, state):
     shots = FilePath(state) / 'shots'
     shot_locks_guard = threading.Lock()
-    shot_locks: dict[str, threading.Lock] = {}
+    shot_locks: dict[str, list] = {}
+    app.state.shot_locks = shot_locks
 
-    def lock_for(note_id: str) -> threading.Lock:
+    @contextmanager
+    def lock_for(note_id: str):
         with shot_locks_guard:
-            return shot_locks.setdefault(note_id, threading.Lock())
+            entry = shot_locks.get(note_id)
+            if entry is None:
+                entry = [threading.Lock(), 0]
+                shot_locks[note_id] = entry
+            entry[1] += 1
+        entry[0].acquire()
+        try:
+            yield
+        finally:
+            entry[0].release()
+            with shot_locks_guard:
+                entry[1] -= 1
+                if entry[1] == 0:
+                    shot_locks.pop(note_id, None)
 
     def shot_file(id):
         # Also validate stored ids before using them as archive / filesystem paths.
@@ -64,8 +86,11 @@ def add_note_routes(app, *, require_video, read_parts, state):
 
     @app.post('/api/notes/{id}/shot')
     def take_shot(id: Annotated[str, Path(pattern=r'^[A-Za-z0-9_-]{8,64}$')]):
+        store = app.state.store
+        note = store.note(id)
+        if note is None or note['deleted']:
+            raise HTTPException(404, 'Note not found')
         with lock_for(id):
-            store = app.state.store
             note = store.note(id)
             if note is None or note['deleted']:
                 raise HTTPException(404, 'Note not found')
@@ -80,10 +105,11 @@ def add_note_routes(app, *, require_video, read_parts, state):
                 try:
                     shots.mkdir(parents=True, exist_ok=True)
                     temporary.unlink(missing_ok=True)
-                    subprocess.run([
-                        'ffmpeg', '-y', '-ss', f"{note['at']:.2f}", '-i', str(video.file),
-                        '-frames:v', '1', '-vf', 'scale=1280:-2', str(temporary),
-                    ], check=True, capture_output=True, timeout=60)
+                    with SHOT_FFMPEG_SEMAPHORE:
+                        subprocess.run([
+                            'ffmpeg', '-y', '-ss', f"{note['at']:.2f}", '-i', str(video.file),
+                            '-frames:v', '1', '-vf', 'scale=1280:-2', str(temporary),
+                        ], check=True, capture_output=True, timeout=60)
                     if not temporary.is_file() or not temporary.stat().st_size:
                         error = 'beyond_end'
                     else:
@@ -103,6 +129,7 @@ def add_note_routes(app, *, require_video, read_parts, state):
             return {'shot': status, 'shot_error': error}
 
     @app.get('/api/notes/shot/{id}.jpg')
+    @app.get('/api/agent/shot/{id}.jpg')
     def get_shot(id: Annotated[str, Path(pattern=r'^[A-Za-z0-9_-]{8,64}$')]):
         note = app.state.store.note(id)
         path = shot_file(id)
@@ -181,6 +208,7 @@ def add_note_routes(app, *, require_video, read_parts, state):
         encoded = quote(title + '-備註.' + extension, safe='')
         headers = {'Content-Disposition': f'{disposition}; filename="notes.{extension}"; filename*=UTF-8\'\'{encoded}'}
         if extension == 'html':
+            headers['Content-Security-Policy'] = "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
             return Response(notes_html(groups, subs=subs, card=card, shot_bytes=images.get),
                             media_type='text/html', headers=headers)
         content = notes_markdown(groups, subs=subs, card=card,
@@ -206,6 +234,8 @@ def add_note_routes(app, *, require_video, read_parts, state):
     def list_notes(video: str | None = None, course: str | None = None,
                    limit: Annotated[int, Query(ge=1, le=1000)] = 500, include_deleted: bool = False):
         # include_deleted：網頁合併用，讓別台裝置刪掉的備註也能同步刪掉
+        video = video or None
+        course = course or None
         catalog = app.state.catalog
         notes = app.state.store.notes(video, course, limit, include_deleted)
         for note in notes:
@@ -217,6 +247,8 @@ def add_note_routes(app, *, require_video, read_parts, state):
     def put_note(id: Annotated[str, Path(pattern=r'^[A-Za-z0-9_-]{8,64}$')], body: NoteIn):
         if id != body.id:
             raise HTTPException(422, 'Note id must match the URL')
-        _require_utf8(body.video, body.course, body.part_title, body.text, body.video_title, body.course_title)
+        _require_utf8(body.text, MAX_TEXT_LEN)
+        for value in (body.video, body.course, body.part_title, body.video_title, body.course_title):
+            _require_utf8(value, MAX_META_LEN)
         applied, note = app.state.store.put_note(body.model_dump())
         return {'applied': applied, 'note': note}

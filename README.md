@@ -50,6 +50,7 @@ git clone https://github.com/fredchu/course-shelf.git
 cd course-shelf
 python3 scripts/make_sample.py      # 產生範例片到 ./media  / sample videos into ./media
 docker compose up -d --build
+python3 scripts/make_sample.py --seed http://127.0.0.1:8850 --seed-only  # 選用：灌入範例備註與學習卡 / optional: seed sample notes & card
 ```
 
 打開 <http://127.0.0.1:8850>。

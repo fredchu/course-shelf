@@ -69,17 +69,20 @@ class Store:
         # Screenshot metadata is server-owned and never overwritten by a client update.
         fields = ('id', 'video', 'course', 'scope', 'at', 'part_title', 'text',
                   'created_at', 'updated_at', 'deleted', 'video_title', 'course_title')
-        # created_at 保留第一次的值；換時間或影片時舊截圖作廢
-        assignments = ', '.join(f'{name}=excluded.{name}' for name in fields if name not in ('id', 'created_at'))
-        assignments += (", shot=CASE WHEN excluded.at != notes.at OR excluded.video != notes.video "
+        # created_at 保留第一次的值；刪除優先（清截圖且保留較新的 updated_at）；換時間或影片時舊截圖作廢
+        assignments = ', '.join(
+            f'{name}=excluded.{name}' for name in fields if name not in ('id', 'created_at', 'updated_at')
+        )
+        assignments += (", updated_at=MAX(notes.updated_at, excluded.updated_at)"
+                        ", shot=CASE WHEN excluded.deleted = 1 OR excluded.at != notes.at OR excluded.video != notes.video "
                         "THEN 'none' ELSE notes.shot END"
-                        ", shot_error=CASE WHEN excluded.at != notes.at OR excluded.video != notes.video "
+                        ", shot_error=CASE WHEN excluded.deleted = 1 OR excluded.at != notes.at OR excluded.video != notes.video "
                         "THEN '' ELSE notes.shot_error END")
         with self._lock, self._conn:
             cursor = self._conn.execute(f'''
                 INSERT INTO notes ({', '.join(fields)}) VALUES ({', '.join('?' for _ in fields)})
                 ON CONFLICT(id) DO UPDATE SET {assignments}
-                WHERE excluded.updated_at > notes.updated_at AND notes.deleted = 0
+                WHERE notes.deleted = 0 AND (excluded.deleted = 1 OR excluded.updated_at > notes.updated_at)
             ''', tuple(note[name] for name in fields))
             row = self._conn.execute('SELECT * FROM notes WHERE id=?', (note['id'],)).fetchone()
             return cursor.rowcount == 1, self._note_dict(row)

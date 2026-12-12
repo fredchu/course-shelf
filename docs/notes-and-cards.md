@@ -191,6 +191,7 @@ On success the server returns `{"version": 1}` (incrementing on each replacement
 | 方法與路徑 Method & path | 說明 Description |
 |---|---|
 | `GET /api/agent/notes?video=&course=&limit=` | 讀取備註與前後字幕（前 60 秒到後 30 秒，`limit` 1–200，預設 10）。Read notes with surrounding subtitles (60 s before to 30 s after; `limit` 1–200, default 10). |
+| `GET /api/agent/shot/{id}.jpg` | 取得已擷取的 JPEG 截圖（給唯讀助手使用）。Fetch the captured JPEG screenshot (for read-only assistants). |
 | `GET /api/agent/card/{vid}` | 讀取學習卡、答案與批改。Read learning card, answers, and grades. |
 
 （原本的 `/api/agent/now`、`/api/agent/text/{vid}`、`/api/agent/video/{vid}`、`/api/agent/search`、`/api/agent/course` 同樣屬於 `/api/agent/*` 唯讀介面。）
@@ -205,6 +206,6 @@ On success the server returns `{"version": 1}` (incrementing on each replacement
 
 > ⚠️ **安全提醒 / Security note**
 >
-> 課架伺服器沒有登入驗證。如果你透過反向代理把 `/api/agent/*` 開放給外部或沙盒裡的 AI 助手，**除非你明確需要寫入能力，否則不要一併開放 `/api/agent-write/*`**。
+> 課架伺服器沒有登入驗證。唯讀技能 `skills/course-shelf` 只需要 `/api/agent/*`；如果你透過反向代理把唯讀技能開放給外部或沙盒裡的 AI 助手，只要放行 `/api/agent/*` 即可，不必開放 `/api/notes/*`，**除非你明確需要寫入能力，否則也不要一併開放 `/api/agent-write/*`**。
 >
-> The server has no authentication. If you expose `/api/agent/*` to an assistant through a reverse proxy, **do not expose `/api/agent-write/*` unless you explicitly intend to allow writes**.
+> The server has no authentication. The read-only `skills/course-shelf` skill only needs `/api/agent/*`; if you expose it to an assistant through a reverse proxy, allow only `/api/agent/*` (no need to expose `/api/notes/*`), and **do not expose `/api/agent-write/*` unless you explicitly intend to allow writes**.

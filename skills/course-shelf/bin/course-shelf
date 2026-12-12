@@ -64,7 +64,7 @@ case $cmd in
     [ "$#" -eq 2 ] || fail 64 'Expected note id and output path' '需要備註代號與存檔路徑'
     case $1 in ''|*[!A-Za-z0-9_-]*) fail 4 'Invalid note id' '無效的備註代號' ;; esac
     [ "${#1}" -ge 8 ] && [ "${#1}" -le 64 ] || fail 4 'Invalid note id length' '無效的備註代號長度'
-    output=$2; path=/api/notes/shot/$1.jpg; json=no
+    output=$2; path=/api/agent/shot/$1.jpg; json=no
     set -- ;;
   text|video|card)
     [ "$#" -ge 1 ] || fail 64 "Missing video id for $cmd" "$cmd 缺少影片代號"

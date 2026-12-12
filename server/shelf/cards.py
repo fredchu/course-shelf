@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, StrictStr
 PROMPT_ID = re.compile(r'[A-Za-z0-9_-]{1,32}')
 MAX_TIMESTAMP_MS = 4102444800000  # 2100-01-01T00:00:00Z
 MAX_TEXT_LEN = 100_000
+MAX_CARD_BYTES = 1024 * 1024
 
 
 def validate_card(data) -> str | None:
@@ -88,9 +89,21 @@ def require_prompt_id(prompt):
 
 
 async def read_card(request: Request):
-    raw = await request.body()
-    if len(raw) > 1024 * 1024:
-        raise HTTPException(422, 'Card request body must not exceed 1 MB')
+    content_length = request.headers.get('content-length')
+    if content_length is not None:
+        try:
+            if int(content_length) > MAX_CARD_BYTES:
+                raise HTTPException(422, 'Card request body must not exceed 1 MB')
+        except ValueError:
+            pass
+    chunks = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > MAX_CARD_BYTES:
+            raise HTTPException(422, 'Card request body must not exceed 1 MB')
+        chunks.append(chunk)
+    raw = b''.join(chunks)
     try:
         data = json.loads(raw)
     except (ValueError, UnicodeError, RecursionError) as exc:

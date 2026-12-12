@@ -189,6 +189,44 @@ def test_delete_wins_over_newer_edit(client):
     assert client.get('/api/notes?include_deleted=1').json()['notes'][0]['deleted'] is True
 
 
+def test_older_delete_wins_over_newer_edit_and_clears_shot(client):
+    data = dict(note(), updated_at=5000, text='較新的編輯')
+    put(client, data)
+    client.app.state.store.set_shot(data['id'], 'failed', 'ffmpeg')
+    older_delete = dict(data, deleted=True, updated_at=3000, text='舊刪除')
+    result = put(client, older_delete).json()
+    assert result['applied'] is True
+    assert result['note']['deleted'] is True
+    assert result['note']['updated_at'] == 5000
+    assert result['note']['shot'] == 'none'
+    assert result['note']['shot_error'] == ''
+    # Subsequent edit cannot revive the deleted note.
+    revive = put(client, dict(data, deleted=False, updated_at=9000, text='嘗試救回')).json()
+    assert revive['applied'] is False and revive['note']['deleted'] is True
+    assert client.get('/api/notes').json()['notes'] == []
+
+
+def test_empty_video_and_course_treated_as_omitted(client):
+    put(client, dict(note(), id='note_001', video='first', course='talks'))
+    put(client, dict(note(), id='note_002', video='second', course='other', created_at=2000))
+    assert len(client.get('/api/notes?video=&course=').json()['notes']) == 2
+    assert len(client.get('/api/notes?video=').json()['notes']) == 2
+    assert len(client.get('/api/notes?course=').json()['notes']) == 2
+
+
+@pytest.mark.parametrize('field', ['text', 'part_title', 'video_title', 'course_title', 'video', 'course'])
+def test_note_nul_422(client, field):
+    assert put(client, dict(note(), **{field: 'ok\x00bad'})).status_code == 422
+
+
+def test_note_max_length_422(client):
+    assert put(client, dict(note(), id='note_len_t', text='x' * 100_000)).status_code == 200
+    assert put(client, dict(note(), id='note_len_t2', text='x' * 100_001)).status_code == 422
+    for field in ('video', 'course', 'part_title', 'video_title', 'course_title'):
+        assert put(client, dict(note(), id=f'ok_{field}', **{field: 'a' * 500})).status_code == 200
+        assert put(client, dict(note(), id=f'bad_{field}', **{field: 'a' * 501})).status_code == 422
+
+
 def test_huge_timestamp_422(client):
     assert put(client, dict(note(), updated_at=2**63)).status_code == 422
     assert put(client, dict(note(), created_at=4102444800001)).status_code == 422

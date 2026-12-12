@@ -1,10 +1,12 @@
+import asyncio
 import copy
 import json
 from pathlib import Path
 
+from fastapi import HTTPException
 import pytest
 
-from shelf.cards import validate_card
+from shelf.cards import read_card, validate_card
 
 
 def card():
@@ -173,3 +175,32 @@ def test_answer_and_grade_nul_and_length_422(client):
     assert client.put('/api/cards/first/answers/s1', json=dict(answer='x' * 100_001, answer_at=3)).status_code == 422
     assert client.put('/api/agent-write/cards/first/grades/s1', json=dict(grade='y' * 100_000)).status_code == 200
     assert client.put('/api/agent-write/cards/first/grades/s1', json=dict(grade='y' * 100_001)).status_code == 422
+
+
+def test_read_card_rejects_early_on_content_length_and_streams_limit():
+    class EarlyRequest:
+        headers = {'content-length': str(1024 * 1024 + 1)}
+
+        async def stream(self):
+            raise AssertionError('stream should not be read when Content-Length exceeds 1 MiB')
+            yield b''  # pragma: no cover
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(read_card(EarlyRequest()))
+    assert exc.value.status_code == 422
+
+    consumed = 0
+
+    class StreamRequest:
+        headers = {}
+
+        async def stream(self):
+            nonlocal consumed
+            for _ in range(10):
+                consumed += 1
+                yield b'x' * (512 * 1024)
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(read_card(StreamRequest()))
+    assert exc.value.status_code == 422
+    assert consumed == 3

@@ -108,7 +108,7 @@ def stub():
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             requests.append(self.path)
-            if self.path == '/api/notes/shot/note_001.jpg':
+            if self.path == '/api/agent/shot/note_001.jpg':
                 status, body = 200, jpeg
             elif self.path.startswith('/api/agent/notes?'):
                 status, body = 200, b'{"notes": []}'
@@ -163,6 +163,7 @@ def test_cli_shot_download_and_missing(stub, tmp_path):
     output = tmp_path / 'a screenshot.jpg'
     result = run(url, 'shot', 'note_001', str(output))
     assert result.returncode == 0 and result.stdout == '', result.stderr
+    assert requests[-1] == '/api/agent/shot/note_001.jpg'
     assert output.read_bytes() == jpeg
     result = run(url, 'shot', 'missing_1', str(output))
     assert result.returncode == 4

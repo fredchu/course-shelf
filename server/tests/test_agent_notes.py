@@ -47,7 +47,7 @@ def test_agent_notes_latest_with_context(agent, monkeypatch):
     assert latest['part'] == dict(number=2, title='觀察')
     assert latest['video_title'] == '影片快照' and latest['course_title'] == '課程快照'
     assert latest['clock'] == '0:01:40' and latest['scope'] == 'part'
-    assert latest['shot_url'] == '/api/notes/shot/note_002.jpg' and not latest['is_bookmark']
+    assert latest['shot_url'] == '/api/agent/shot/note_002.jpg' and not latest['is_bookmark']
     assert bookmark['is_bookmark'] and bookmark['shot_url'] is None
     assert latest['context_note'] is None
     assert '話40' in latest['context'] and '話129' in latest['context']
@@ -109,3 +109,37 @@ def test_agent_notes_part_fallback_when_no_ranges(agent):
     notes = agent.get('/api/agent/notes').json()['notes']
     assert notes[0]['part'] == {'number': None, 'title': '段落快照'}
     assert notes[1]['part'] == {'number': None, 'title': '孤兒段落'}
+
+
+def test_agent_notes_part_scope_keeps_stored_part_title(agent):
+    agent.app.state.store.put_note(note(id='note_old', scope='part', at=100, part_title='舊段落名稱', created_at=2000))
+    agent.app.state.store.put_note(note(id='note_same', scope='part', at=100, part_title='觀察', created_at=1000))
+    notes = agent.get('/api/agent/notes').json()['notes']
+    assert notes[0]['part'] == {'number': None, 'title': '舊段落名稱'}
+    assert notes[1]['part'] == {'number': 2, 'title': '觀察'}
+
+
+def test_agent_notes_orphan_course_fallback_and_empty_filters(agent):
+    agent.app.state.store.put_note(note(id='note_orp', video='gone', course='retired-course', created_at=2000))
+    agent.app.state.store.put_note(note(id='note_live', video='first', course='talks', created_at=1000))
+    res = agent.get('/api/agent/notes?course=retired-course')
+    assert res.status_code == 200
+    assert [n['id'] for n in res.json()['notes']] == ['note_orp']
+    assert agent.get('/api/agent/notes?course=no-such-course').status_code == 404
+    assert len(agent.get('/api/agent/notes?video=&course=').json()['notes']) == 2
+
+
+def test_agent_shot_route(agent, library):
+    store = agent.app.state.store
+    store.put_note(note(id='note_shot'))
+    folder = library['state'] / 'shots'
+    folder.mkdir(exist_ok=True)
+    (folder / 'note_shot.jpg').write_bytes(b'\xff\xd8jpeg')
+    store.set_shot('note_shot', 'ok', '')
+    ok = agent.get('/api/agent/shot/note_shot.jpg')
+    assert ok.status_code == 200 and ok.content == b'\xff\xd8jpeg'
+    assert ok.headers['content-type'] == 'image/jpeg'
+    assert agent.get('/api/agent/shot/missing_1.jpg').status_code == 404
+    assert agent.get('/api/agent/shot/bad.id.jpg').status_code == 422
+    store.put_note(note(id='note_shot', deleted=True, updated_at=3000))
+    assert agent.get('/api/agent/shot/note_shot.jpg').status_code == 404
