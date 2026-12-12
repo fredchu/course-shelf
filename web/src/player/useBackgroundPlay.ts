@@ -149,7 +149,7 @@ export function useBackgroundPlay(
     // 鎖定畫面時 iPhone 會暫停影片，可能比「畫面藏起來」的通知早一點到：等一下再決定要不要跟著停聲音
     const onPause = () => {
       log(t().logVideoPause, v, audio)
-      if (reviving) return
+      if (reviving) { reviving = false; return }
       if (unlocked && Date.now() - userAt < 1000) audio.pause()
     }
     const onEnded = () => { audio.pause() }
@@ -280,6 +280,8 @@ export function useBackgroundPlay(
       revives += 1
       if (revives === 1) {
         log(`畫面卡住，原地重跳${videoState()}`, v, audio)
+        usedLead = 0
+        settle()
         chaseTo = audio.currentTime
         v.currentTime = audio.currentTime
       } else {
@@ -293,7 +295,8 @@ export function useBackgroundPlay(
       const shown = frames
       frames = 0
       const playing = unlocked && !hidden() && !v.paused && !audio.paused && !v.seeking && !audio.seeking
-      if ('requestVideoFrameCallback' in v && playing) {
+      if (!playing || v.readyState < 3) still = 0
+      else if ('requestVideoFrameCallback' in v) {
         if (shown > 0) { if (revives) log(`畫面恢復（救了 ${revives} 次）`, v, audio); still = 0; revives = 0 }
         else if (++still >= 2 && revives < 2) { still = 0; revive() }
       }

@@ -21,6 +21,8 @@
 
 ### 修正 Fixes
 
+- iPhone 倒轉後畫面有時停在同一格不動，聲音和字幕照走（實機重現，H.264、HEVC 都會）：現在連續 2 秒沒畫出新畫面，就自動讓影片原地重跳，還不行就讓影片停一下再播，聲音不受影響。背景播放紀錄也會記下每秒畫出幾格。
+  On iPhone the picture sometimes froze on one frame after rewinding while sound and subtitles kept going (reproduced on device with both H.264 and HEVC). If no new frame is shown for 2 seconds, the video now re-seeks in place, then pauses and resumes it if needed, without touching the sound. The background-play log also records frames shown per second.
 - 手機一打開播放頁就按播放，聲音先從續播點出來，接著又被拉回影片開頭，等畫面跳到續播點才再跳回去：影片在 0 秒開始播時，聲音被拉去對齊 0 秒。現在等到續播跳轉之前，都不讓 0 秒的影片拉動聲音。
   Pressing play right after opening a video on a phone started the sound at the resume point, then pulled it back to the start, then forward again once the picture reached the resume point: the video starting at 0 s pulled the audio along. Until the resume seek happens, the video at 0 s no longer moves the audio.
 - 手機剛開始播時影片要等十幾秒才載好，畫面跳到續播點後聲音被拉回去重播，之後一直慢畫面約 0.25 秒：現在畫面往前追聲音；平常差超過 0.2 秒（原本 0.5 秒）就讓畫面追聲音，不再移動聲音。畫面跳好後要等播穩 1 秒再量差多少，並用量到的差修正下次要跳到聲音前面多少（記在這支手機上）；自動校正一分鐘最多三次，畫面不會一直斷斷續續地追。
