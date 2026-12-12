@@ -67,7 +67,16 @@ export function useBackgroundPlay(
     }
 
     // 一進頁面就先載入聲音，而且直接從續播點載，第一次按播放時聲音才不會晚好幾秒才出來
-    if (dual) { audio.src = src; if (video.position > 0) audio.currentTime = video.position }
+    // 聲音還沒拿到長度前不直接設位置，先記著，拿到長度再跳：iPhone 第一次打開時聲音位置停在設的值不動、
+    // 實際卻從頭播（12-12 實機紀錄，⚠️ 原因還沒確定）
+    let audioTo: number | null = null
+    const seekAudio = (to: number) => {
+      if (audio.readyState >= 1) { audioTo = null; audio.currentTime = to } else audioTo = to
+    }
+    const audioPos = () => audioTo ?? audio.currentTime
+    const onAudioMeta = () => { if (audioTo !== null) { const to = audioTo; audioTo = null; audio.currentTime = to } }
+    audio.addEventListener('loadedmetadata', onAudioMeta)
+    if (dual) { audio.src = src; if (video.position > 0) seekAudio(video.position) }
     // 影片還沒拿到長度前，續播點還沒套上、影片停在 0 秒：這時按播放，聲音從續播點開始，
     // 等續播的跳轉發生時不拉聲音，改讓畫面追過來（實機量過：否則先聽到開頭幾秒才跳走）。
     // 續播跳轉之前，影片在 0 秒開始播、或先跳一次 0 秒，都不能把聲音拉回 0 秒（實機量過：聲音先在續播點、
@@ -90,7 +99,7 @@ export function useBackgroundPlay(
       log(t().logUnlock, v, audio)
       starting = v.readyState < 1 && video.position > 0
       const from = starting ? video.position : v.currentTime
-      if (Math.abs(audio.currentTime - from) > 0.3) audio.currentTime = from
+      if (Math.abs(audioPos() - from) > 0.3) seekAudio(from)
       v.muted = true
       void audio.play().then(() => { if (v.paused) audio.pause(); else follow() }, () => { unlocked = false; v.muted = false })
     }
@@ -162,7 +171,7 @@ export function useBackgroundPlay(
     // 跳好後等播穩 1 秒再量（見 onDrift 的 checkAt），還差超過 0.12 秒就再追一次
     const onSeeked = () => {
       // 還沒開始播：聲音先跳到影片的位置預載（例如續播點），第一次按播放才不會等聲音去抓資料
-      if (!unlocked) { if (dual && !v.seeking && Math.abs(audio.currentTime - v.currentTime) > 0.3) audio.currentTime = v.currentTime; return }
+      if (!unlocked) { if (dual && !v.seeking && Math.abs(audioPos() - v.currentTime) > 0.3) seekAudio(v.currentTime); return }
       if (hidden() || v.seeking || starting) return
       const ahead = audio.currentTime - v.currentTime
       if (chaseTo !== null) {
@@ -238,6 +247,10 @@ export function useBackgroundPlay(
     const onAudioError = () => log(t().logAudioError(audio.error?.code ?? ''), v, audio)
     const onPageHide = () => log('pagehide', v, audio)
     const onBlur = () => log(t().logBlur, v, audio)
+    // 查第一次打開聲音不對的原因：聲音播放器載入過程的事件與狀態（readyState、networkState、seeking）
+    const audioEvents = ['loadstart', 'loadedmetadata', 'canplay', 'waiting', 'stalled', 'seeking', 'seeked', 'emptied', 'abort']
+    const onAudioEvent = (e: Event) => log(`audio ${e.type} rs${audio.readyState} ns${audio.networkState}${audio.seeking ? ' seeking' : ''}`, v, audio)
+    for (const name of audioEvents) audio.addEventListener(name, onAudioEvent)
 
     // 量影音差：紀錄打開時，兩邊都在播就每秒記一次「聲音減影片」幾秒，另外每 5 秒把紀錄送回伺服器
     const meter = window.setInterval(() => {
@@ -277,7 +290,7 @@ export function useBackgroundPlay(
 
     const session = 'mediaSession' in navigator ? navigator.mediaSession : null
     const clamp = (t: number) => Math.min(Math.max(0, t), Number.isFinite(v.duration) ? v.duration - 0.5 : t)
-    const seekBoth = (t: number) => { const to = clamp(t); audio.currentTime = to; v.currentTime = to }
+    const seekBoth = (t: number) => { const to = clamp(t); seekAudio(to); v.currentTime = to }
     const now = () => (unlocked && hidden() ? audio.currentTime : v.currentTime)
     if (session) {
       session.metadata = new MediaMetadata({
@@ -308,6 +321,8 @@ export function useBackgroundPlay(
       document.removeEventListener('keydown', touched, true)
       window.removeEventListener('pagehide', onPageHide)
       window.removeEventListener('blur', onBlur)
+      for (const name of audioEvents) audio.removeEventListener(name, onAudioEvent)
+      audio.removeEventListener('loadedmetadata', onAudioMeta)
       audio.removeEventListener('playing', onAudioPlaying)
       audio.removeEventListener('error', onAudioError)
       document.removeEventListener('visibilitychange', visibility)

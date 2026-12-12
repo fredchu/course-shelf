@@ -9,6 +9,9 @@
 - 手機剛開始播時影片要等十幾秒才載好，畫面跳到續播點後聲音被拉回去重播，之後一直慢畫面約 0.25 秒：現在畫面往前追聲音；平常差超過 0.2 秒（原本 0.5 秒）就讓畫面追聲音，不再移動聲音。畫面跳好後要等播穩 1 秒再量差多少，並用量到的差修正下次要跳到聲音前面多少（記在這支手機上）；自動校正一分鐘最多三次，畫面不會一直斷斷續續地追。
   On phones, when the video took over ten seconds to load, the sound was pulled back and replayed once the picture reached the resume point, then stayed about 0.25 s behind. The picture now catches up with the sound, and any gap over 0.2 s (was 0.5 s) is fixed by moving the picture, not the sound. The gap is measured one second after the picture has settled, and that measurement corrects how far ahead of the sound the picture jumps next time (remembered on the device); automatic correction runs at most three times a minute, so the picture no longer stutters chasing the sound.
 
+- 手機第一次打開播放頁時，聲音從頭播、畫面在續播點，之後怎麼調都對不回來：聲音還沒載到長度就先設了位置。現在等聲音載到長度才跳過去。
+  On a phone's first open of the watch page, the sound played from the start while the picture was at the resume point and never lined up: the audio position was set before the audio had loaded its duration. The audio now jumps once its duration is known.
+
 ## 0.5.0 - 2026-12-12
 
 ### 新增 Features
