@@ -1,5 +1,17 @@
 # 更新紀錄 Changelog
 
+## 未發布 Unreleased
+
+### 新增 Features
+
+- 播放頁的「背景播放紀錄」打開時，紀錄也會送回伺服器（`/api/bglog`，留最新 5000 行），並每秒記一次聲音和影片差幾秒：在外面測完回家再讀，不必接線。
+  When the watch page's background-play log is on, it is also sent to the server (`/api/bglog`, newest 5,000 lines kept), with the audio/video gap recorded every second, so a test done away from home can be read later without a cable.
+
+### 修正 Fixes
+
+- 手機第一次按播放時聲音晚約 0.4 秒才出來：聲音預載的是檔案開頭。現在影片跳到續播點時，聲音也先跳過去預載。
+  On phones, sound came about 0.4 s late on the first play because the audio preloaded the start of the file. The audio now jumps to the resume point with the video and preloads there.
+
 ## 0.4.0 - 2026-12-12
 
 ### 新增 Features

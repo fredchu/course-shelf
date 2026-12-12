@@ -415,3 +415,23 @@ def test_cannot_read_files_outside_library(client, library):
         res = client.get(url)
         assert '不能被讀到' not in res.text, url
         assert res.status_code in (404, 503) or res.headers['content-type'].startswith('text/html'), url
+
+
+def test_bglog_append_and_tail(client, library):
+    assert client.get('/api/bglog').text == ''
+    assert client.post('/api/bglog', json={'lines': ['一 a', '二 b']}).json() == {'saved': 2}
+    client.post('/api/bglog', json={'lines': ['三 c']})
+    assert client.get('/api/bglog').text == '一 a\n二 b\n三 c\n'
+    assert client.get('/api/bglog', params={'tail': 2}).text == '二 b\n三 c\n'
+    assert (library['state'] / 'bglog.txt').exists()
+
+
+def test_bglog_rejects_bad_input_and_keeps_newest(client):
+    assert client.post('/api/bglog', json={'lines': 'x'}).status_code == 422
+    assert client.post('/api/bglog', json={'lines': ['x' * 2001]}).status_code == 422
+    assert client.post('/api/bglog', json={'lines': ['a\nb']}).json() == {'saved': 1}
+    assert client.get('/api/bglog').text == 'a b\n'
+    for start in range(0, 6000, 500):
+        client.post('/api/bglog', json={'lines': [str(n) for n in range(start, start + 500)]})
+    lines = client.get('/api/bglog', params={'tail': 10000}).text.splitlines()
+    assert len(lines) == 5000 and lines[-1] == '5999'

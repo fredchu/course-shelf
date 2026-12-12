@@ -14,7 +14,20 @@ function log(event: string, v: HTMLVideoElement, audio: HTMLAudioElement) {
     const line = `${stamp} ${event}｜${t().logState(document.visibilityState === 'hidden', v.paused, v.currentTime.toFixed(1), audio.paused, audio.currentTime.toFixed(1))}`
     const lines = JSON.parse(localStorage.getItem(BGLOG_KEY) || '[]') as string[]
     localStorage.setItem(BGLOG_KEY, JSON.stringify([...lines, line].slice(-80)))
+    outbox.push(line)
+    if (outbox.length > 2000) outbox.splice(0, outbox.length - 2000)
   } catch { /* 紀錄失敗不影響播放 */ }
+}
+// 紀錄也送回伺服器（/api/bglog），在外面測完回家再讀，不必接線。送不出去就留著下次再送
+const outbox: string[] = []
+function sendLog(leaving: boolean) {
+  if (!outbox.length) return
+  const lines = outbox.splice(0, 500)
+  const body = JSON.stringify({ lines })
+  if (leaving && navigator.sendBeacon?.('/api/bglog', new Blob([body], { type: 'application/json' }))) return
+  void fetch('/api/bglog', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true })
+    .then(r => { if (!r.ok) throw new Error(String(r.status)) })
+    .catch(() => { outbox.unshift(...lines) })
 }
 
 // 背景播放：iPhone 鎖定畫面時會停掉網頁裡的影片，也不准網頁在背景「開始」播任何聲音，
@@ -58,7 +71,8 @@ export function useBackgroundPlay(
     const unlock = () => {
       if (unlocked || !dual) return
       unlocked = true
-      audio.currentTime = v.currentTime
+      log(t().logUnlock, v, audio)
+      if (Math.abs(audio.currentTime - v.currentTime) > 0.3) audio.currentTime = v.currentTime
       v.muted = true
       void audio.play().then(() => { if (v.paused) audio.pause(); else follow() }, () => { unlocked = false; v.muted = false })
     }
@@ -86,6 +100,7 @@ export function useBackgroundPlay(
       const target = Number.isFinite(v.duration) ? Math.min(to, v.duration - 0.5) : to
       chaseTo = target
       chaseAt = Date.now()
+      log(t().logChase(target.toFixed(2)), v, audio)
       tries += 1
       settle()
       v.currentTime = target
@@ -113,9 +128,12 @@ export function useBackgroundPlay(
     // 影片跳好時聲音已往前播了一段：影片往前追到聲音的位置，盡量不動聲音（動了就會重播或漏聽）。
     // 追完還差超過 0.12 秒就再追，最多 3 次；3 次還對不上才把聲音對到畫面
     const onSeeked = () => {
-      if (!unlocked || hidden() || v.seeking) return
+      // 還沒開始播：聲音先跳到影片的位置預載（例如續播點），第一次按播放才不會等聲音去抓資料
+      if (!unlocked) { if (dual && !v.seeking && Math.abs(audio.currentTime - v.currentTime) > 0.3) audio.currentTime = v.currentTime; return }
+      if (hidden() || v.seeking) return
       const ahead = audio.currentTime - v.currentTime
       if (chaseTo !== null) {
+        log(t().logChased(ahead.toFixed(3)), v, audio)
         chaseTo = null
         costs.push(Math.min(1.5, Math.max(0.05, (Date.now() - chaseAt) / 1000)))
         if (costs.length > 3) costs.shift()
@@ -143,6 +161,7 @@ export function useBackgroundPlay(
     }
     const visibility = () => {
       log(hidden() ? t().logHidden : t().logVisible, v, audio)
+      if (hidden()) sendLog(true)
       // 跳轉到一半進背景，影片不會跳完：清掉跳轉狀態
       if (hidden()) { leading = false; chaseTo = null }
       if (!unlocked || hidden()) return
@@ -162,6 +181,13 @@ export function useBackgroundPlay(
     const onAudioError = () => log(t().logAudioError(audio.error?.code ?? ''), v, audio)
     const onPageHide = () => log('pagehide', v, audio)
     const onBlur = () => log(t().logBlur, v, audio)
+
+    // 量影音差：紀錄打開時，兩邊都在播就每秒記一次「聲音減影片」幾秒，另外每 5 秒把紀錄送回伺服器
+    const meter = window.setInterval(() => {
+      if (!logging() || !unlocked || hidden() || v.paused || audio.paused || v.seeking || audio.seeking) return
+      log(t().logGap((audio.currentTime - v.currentTime).toFixed(3)), v, audio)
+    }, 1000)
+    const sender = window.setInterval(() => sendLog(false), 5000)
 
     // 工具列卡住查原因用：記下工具列顯示／收起的時刻，與當時兩個播放器的狀態
     const skin = v.closest('.vjs-skin')
@@ -214,6 +240,9 @@ export function useBackgroundPlay(
     }
     return () => {
       clearTimeout(settleTimer)
+      clearInterval(meter)
+      clearInterval(sender)
+      sendLog(true)
       bar.disconnect()
       document.removeEventListener('pointerup', unlock, true)
       document.removeEventListener('pointerup', touched, true)

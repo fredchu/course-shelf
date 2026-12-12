@@ -169,7 +169,10 @@ const en = {
   logMenuOpen: ' (menu open)',
   logLockPlay: 'Lock screen play',
   logLockPause: 'Lock screen pause',
-  logLockSkip: (s: number) => `Headphones/lock screen skip ${s > 0 ? '+' : ''}${s} s`,
+  logUnlock: 'Start audio',
+  logGap: (d: string) => `Audio minus video ${d} s`,
+  logChase: (to: string) => `Picture catches up to ${to}`,
+  logChased: (d: string) => `Caught up, audio minus video ${d} s`,
 } satisfies Messages
 
 export default en

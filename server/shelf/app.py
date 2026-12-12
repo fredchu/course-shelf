@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import threading
 import time
+from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse, Response
@@ -29,6 +30,13 @@ AUDIO_POSTER = base64.b64decode(
     'AAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQR'
     'AQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKgA/9k='
 )
+
+
+class BglogIn(BaseModel):
+    lines: list[Annotated[str, Field(max_length=2000)]] = Field(max_length=500)
+
+
+BGLOG_KEEP = 5000
 
 
 class FavoriteIn(BaseModel):
@@ -210,6 +218,24 @@ def create_app() -> FastAPI:
         require_video(app.state.catalog, vid)
         app.state.store.set_favorite(vid, body.on, time.time())
         return {'fav': body.on}
+
+    # 播放紀錄：手機在播放頁打開「背景播放紀錄」時把事件送回來，不必接線也能查 iPhone 上發生的事
+    bglog_path = state / 'bglog.txt'
+    bglog_lock = threading.Lock()
+
+    @app.post('/api/bglog')
+    def bglog_append(body: BglogIn):
+        new = [' '.join(line.splitlines()) for line in body.lines]
+        with bglog_lock:
+            old = bglog_path.read_text().splitlines() if bglog_path.exists() else []
+            kept = (old + new)[-BGLOG_KEEP:]
+            bglog_path.write_text(''.join(line + '\n' for line in kept))
+        return {'saved': len(new)}
+
+    @app.get('/api/bglog', response_class=PlainTextResponse)
+    def bglog_tail(tail: int = 200):
+        lines = bglog_path.read_text().splitlines() if bglog_path.exists() else []
+        return ''.join(line + '\n' for line in lines[-max(1, tail):])
 
     @app.post('/api/rescan')
     def scan_now():
