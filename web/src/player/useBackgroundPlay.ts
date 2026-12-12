@@ -4,6 +4,7 @@ import { t } from '../i18n'
 
 // 背景播放紀錄：播放頁快捷鍵說明下面的開關打開後顯示，用來看 iPhone 鎖定時實際發生的事件順序
 export const BGLOG_KEY = 'bglog'
+const LEAD_KEY = 'bg.lead'
 // 只在播放頁打開「背景播放紀錄」時才記：每記一筆都要同步讀寫 localStorage
 const logging = () => { try { return localStorage.getItem('bglog.show') === '1' } catch { return false } }
 function log(event: string, v: HTMLVideoElement, audio: HTMLAudioElement) {
@@ -99,24 +100,29 @@ export function useBackgroundPlay(
     // 用目標時間認自己的跳轉，使用者在追的途中再跳也分得出來。兩者 5 秒沒動靜一定清掉，不會卡住
     let leading = false
     let chaseTo: number | null = null
-    let chaseAt = 0
     let tries = 0
-    // 追一次要多久事先不知道（實機 0.07～1.4 秒），提前量取最近三次裡最短的：
-    // 猜小了只是畫面多追一次，猜大了畫面追過頭、聲音得往前跳，會漏聽
-    const costs = [0.15]
-    const chaseCost = () => Math.min(...costs)
+    // 提前量：畫面要跳到聲音前面多少秒，跳完、播穩了剛好對上。實機量到影片跳好（seeked）後還會再停約 0.3 秒，
+    // 所以不能用「跳好那一刻」的差距判斷，要等播穩 1 秒再量（checkAt），用量到的差修正提前量，記在這支手機上。
+    // 以前用跳好那一刻量、差 0.2 秒又再追，結果每 3 秒追一次、每次都差 0.3～0.45 秒，畫面一直斷斷續續（實機量過）
+    let lead = Math.min(1.5, Math.max(0.05, Number(localStorage.getItem(LEAD_KEY)) || 0.15))
+    let usedLead = lead
+    let checkAt = 0
+    // 平常自動校正一分鐘最多三次，追不准也不會一直跳
+    const driftChases: number[] = []
     let settleTimer = 0
     let driftAt = 0
     const rate = () => v.playbackRate || 1
-    const busy = () => starting || leading || chaseTo !== null
+    const busy = () => starting || leading || chaseTo !== null || checkAt !== 0
     const settle = () => {
       clearTimeout(settleTimer)
-      settleTimer = window.setTimeout(() => { leading = false; chaseTo = null }, 5000)
+      settleTimer = window.setTimeout(() => { leading = false; chaseTo = null; checkAt = 0 }, 5000)
     }
-    const chase = (to: number) => {
+    const chase = (by: number) => {
+      const to = audio.currentTime + by * rate()
       const target = Number.isFinite(v.duration) ? Math.min(to, v.duration - 0.5) : to
+      usedLead = by
       chaseTo = target
-      chaseAt = Date.now()
+      checkAt = 0
       log(t().logChase(target.toFixed(2)), v, audio)
       tries += 1
       settle()
@@ -153,7 +159,7 @@ export function useBackgroundPlay(
       audio.currentTime = v.currentTime
     }
     // 影片跳好時聲音已往前播了一段：影片往前追到聲音的位置，盡量不動聲音（動了就會重播或漏聽）。
-    // 追完還差超過 0.12 秒就再追，最多 3 次；3 次還對不上才把聲音對到畫面
+    // 跳好後等播穩 1 秒再量（見 onDrift 的 checkAt），還差超過 0.12 秒就再追一次
     const onSeeked = () => {
       // 還沒開始播：聲音先跳到影片的位置預載（例如續播點），第一次按播放才不會等聲音去抓資料
       if (!unlocked) { if (dual && !v.seeking && Math.abs(audio.currentTime - v.currentTime) > 0.3) audio.currentTime = v.currentTime; return }
@@ -162,11 +168,11 @@ export function useBackgroundPlay(
       if (chaseTo !== null) {
         log(t().logChased(ahead.toFixed(3)), v, audio)
         chaseTo = null
-        costs.push(Math.min(1.5, Math.max(0.05, (Date.now() - chaseAt) / 1000)))
-        if (costs.length > 3) costs.shift()
-        if (audio.paused || Math.abs(ahead) <= 0.12 * rate()) return
-        if (ahead > 0 && ahead < 5 * rate() && tries < 3) { chase(audio.currentTime + chaseCost() * rate()); return }
-        audio.currentTime = v.currentTime
+        if (audio.paused) return
+        // 差太多（例如畫面跳到檔尾）才把聲音對到畫面；其他等播穩再量
+        if (ahead >= 5 * rate() || ahead <= -2 * rate()) { audio.currentTime = v.currentTime; return }
+        checkAt = Date.now() + 1000
+        settle()
         return
       }
       if (leading && !audio.paused) {
@@ -174,7 +180,7 @@ export function useBackgroundPlay(
         tries = 0
         const limit = far ? Infinity : 5 * rate()
         far = false
-        if (ahead > 0.12 * rate() && ahead < limit) chase(audio.currentTime + chaseCost() * rate())
+        if (ahead > 0.12 * rate() && ahead < limit) chase(lead)
         return
       }
       leading = false
@@ -186,23 +192,39 @@ export function useBackgroundPlay(
     // 跳轉中不校正：影片跳好時，瀏覽器先發 timeupdate 才發 seeked，這裡會搶先把先走的聲音拉回去（實機量過）。
     // 聲音還在跳或在等資料時也不動，校正過一次就等 3 秒：否則聲音跳一次的時間又超過門檻，會無限重跳
     const onDrift = () => {
-      if (!unlocked || hidden() || busy() || v.paused || audio.paused || v.seeking || audio.seeking) return
-      if (v.readyState < 3 || audio.readyState < 3 || Date.now() - driftAt < 3000) return
-      if (Math.abs(audio.currentTime - v.currentTime) > 0.2 * rate()) {
+      if (!unlocked || hidden() || v.paused || audio.paused || v.seeking || audio.seeking) return
+      if (v.readyState < 3 || audio.readyState < 3) return
+      const gap = audio.currentTime - v.currentTime
+      if (checkAt) {
+        if (Date.now() < checkAt) return
+        checkAt = 0
+        // 跟舊值各取一半：剛跳過沒下載的地方會特別慢，別讓一次就把提前量拉偏
+        lead = Math.min(1.5, Math.max(0.05, (lead + usedLead + gap / rate()) / 2))
+        try { localStorage.setItem(LEAD_KEY, lead.toFixed(3)) } catch { /* 記不住就下次重學 */ }
+        log(t().logSettled(gap.toFixed(3), lead.toFixed(2)), v, audio)
+        if (Math.abs(gap) > 0.12 * rate() && tries < 2) chase(lead)
         driftAt = Date.now()
-        tries = 0
-        chase(audio.currentTime + chaseCost() * rate())
+        return
       }
+      if (busy() || Date.now() - driftAt < 3000) return
+      if (Math.abs(gap) <= 0.2 * rate()) return
+      const now = Date.now()
+      while (driftChases.length && now - driftChases[0] > 60000) driftChases.shift()
+      if (driftChases.length >= 3) return
+      driftChases.push(now)
+      driftAt = now
+      tries = 0
+      chase(lead)
     }
     const visibility = () => {
       log(hidden() ? t().logHidden : t().logVisible, v, audio)
       if (hidden()) sendLog(true)
       // 跳轉到一半進背景，影片不會跳完：清掉跳轉狀態
-      if (hidden()) { leading = false; chaseTo = null }
+      if (hidden()) { leading = false; chaseTo = null; checkAt = 0 }
       if (!unlocked || hidden()) return
       // 回到畫面：影片追到聲音播到的位置，跟跳轉時同一套追法
       tries = 0
-      chase(audio.currentTime + (audio.paused ? 0 : chaseCost() * rate()))
+      chase(audio.paused ? 0 : lead)
       if (!audio.paused) void v.play().catch(() => {})
       syncMute()
     }

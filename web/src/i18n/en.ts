@@ -173,6 +173,7 @@ const en = {
   logGap: (d: string) => `Audio minus video ${d} s`,
   logChase: (to: string) => `Picture catches up to ${to}`,
   logChased: (d: string) => `Caught up, audio minus video ${d} s`,
+  logSettled: (d: string, lead: string) => `Settled, audio minus video ${d} s, lead now ${lead} s`,
 } satisfies Messages
 
 export default en

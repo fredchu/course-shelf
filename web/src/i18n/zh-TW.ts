@@ -171,6 +171,7 @@ const zhTW = {
   logGap: (d: string) => `聲音減影片 ${d} 秒`,
   logChase: (to: string) => `畫面追到 ${to}`,
   logChased: (d: string) => `追完 聲音減影片 ${d} 秒`,
+  logSettled: (d: string, lead: string) => `播穩 聲音減影片 ${d} 秒，提前量改 ${lead} 秒`,
 }
 
 export type Messages = typeof zhTW
