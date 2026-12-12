@@ -196,7 +196,7 @@ def create_app() -> FastAPI:
         neighbor = lambda nid: video_out(catalog, catalog.videos[nid], progress) if nid else None
         return dict(video_out(catalog, video, progress), prev=prev, next=following,
                     prev_video=neighbor(prev), next_video=neighbor(following), parts=read_parts(video),
-                    has_card=app.state.store.card(vid) is not None)
+                    has_card=app.state.store.has_card(vid))
 
     def read_parts(video):
         """影片裡的段落（點時間跳轉用）：課架影片在資料夾的 parts.json，sat 課在 段落/<堂號>.json。

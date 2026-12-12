@@ -69,25 +69,30 @@ class Store:
         # Screenshot metadata is server-owned and never overwritten by a client update.
         fields = ('id', 'video', 'course', 'scope', 'at', 'part_title', 'text',
                   'created_at', 'updated_at', 'deleted', 'video_title', 'course_title')
-        assignments = ', '.join(f'{name}=excluded.{name}' for name in fields if name != 'id')
+        # created_at 保留第一次的值；換時間或影片時舊截圖作廢
+        assignments = ', '.join(f'{name}=excluded.{name}' for name in fields if name not in ('id', 'created_at'))
+        assignments += (", shot=CASE WHEN excluded.at != notes.at OR excluded.video != notes.video "
+                        "THEN 'none' ELSE notes.shot END"
+                        ", shot_error=CASE WHEN excluded.at != notes.at OR excluded.video != notes.video "
+                        "THEN '' ELSE notes.shot_error END")
         with self._lock, self._conn:
             cursor = self._conn.execute(f'''
                 INSERT INTO notes ({', '.join(fields)}) VALUES ({', '.join('?' for _ in fields)})
                 ON CONFLICT(id) DO UPDATE SET {assignments}
-                WHERE excluded.updated_at > notes.updated_at
+                WHERE excluded.updated_at > notes.updated_at AND notes.deleted = 0
             ''', tuple(note[name] for name in fields))
             row = self._conn.execute('SELECT * FROM notes WHERE id=?', (note['id'],)).fetchone()
             return cursor.rowcount == 1, self._note_dict(row)
 
-    def notes(self, video: str | None, course: str | None, limit: int) -> list[dict]:
-        clauses, params = ['deleted=0'], []
+    def notes(self, video: str | None, course: str | None, limit: int, include_deleted: bool = False) -> list[dict]:
+        clauses, params = ([] if include_deleted else ['deleted=0']), []
         for field, value in (('video', video), ('course', course)):
             if value is not None:
                 clauses.append(f'{field}=?')
                 params.append(value)
         with self._lock:
             rows = self._conn.execute(
-                f"SELECT * FROM notes WHERE {' AND '.join(clauses)} ORDER BY created_at DESC LIMIT ?",
+                f"SELECT * FROM notes WHERE {' AND '.join(clauses) or '1'} ORDER BY created_at DESC, id LIMIT ?",
                 (*params, limit)).fetchall()
             return [self._note_dict(row) for row in rows]
 
@@ -110,6 +115,10 @@ class Store:
         with self._lock:
             row = self._conn.execute('SELECT * FROM cards WHERE video=?', (video,)).fetchone()
             return dict(row) if row is not None else None
+
+    def has_card(self, video) -> bool:
+        with self._lock:
+            return self._conn.execute('SELECT 1 FROM cards WHERE video=?', (video,)).fetchone() is not None
 
     def put_card(self, video, title, data_json) -> int:
         with self._lock, self._conn:

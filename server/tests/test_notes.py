@@ -168,3 +168,37 @@ def test_card_and_answer_store(library):
                                                           grade='Hint', grade_at=5000)
     finally:
         store.close()
+
+
+def test_moving_note_resets_shot_and_keeps_created_at(client):
+    data = note()
+    put(client, data)
+    client.app.state.store.set_shot(data['id'], 'ok', '')
+    saved = put(client, dict(data, updated_at=2001, text='同一點')).json()['note']
+    assert saved['shot'] == 'ok'
+    saved = put(client, dict(data, updated_at=2002, at=99, created_at=5)).json()['note']
+    assert (saved['shot'], saved['created_at']) == ('none', 1000)
+
+
+def test_delete_wins_over_newer_edit(client):
+    data = note()
+    put(client, dict(data, deleted=True, updated_at=3000))
+    result = put(client, dict(data, updated_at=4000, text='另一台的編輯')).json()
+    assert result['applied'] is False and result['note']['deleted'] is True
+    assert client.get('/api/notes').json()['notes'] == []
+    assert client.get('/api/notes?include_deleted=1').json()['notes'][0]['deleted'] is True
+
+
+def test_huge_timestamp_422(client):
+    assert put(client, dict(note(), updated_at=2**63)).status_code == 422
+
+
+def test_migration_keeps_existing_rows(tmp_path):
+    conn = sqlite3.connect(tmp_path / 'library.db')
+    conn.executescript('CREATE TABLE progress (id TEXT PRIMARY KEY, position REAL NOT NULL, '
+                       'length REAL NOT NULL, watched_at REAL NOT NULL);'
+                       "INSERT INTO progress VALUES ('a', 1, 2, 3);")
+    conn.commit(); conn.close()
+    store = Store(tmp_path)
+    assert 'a' in store.progress() and store.notes(None, None, 10) == []
+    store.close()

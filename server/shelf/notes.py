@@ -16,8 +16,9 @@ class NoteIn(BaseModel):
     at: float = Field(ge=0, allow_inf_nan=False)
     part_title: str
     text: str
-    created_at: int = Field(strict=True)
-    updated_at: int = Field(strict=True)
+    # JavaScript 安全整數上限；超過會讓 SQLite 溢位變成 500，網頁會一直重送
+    created_at: int = Field(strict=True, ge=0, le=2**53)
+    updated_at: int = Field(strict=True, ge=0, le=2**53)
     deleted: bool
     video_title: str
     course_title: str
@@ -26,9 +27,10 @@ class NoteIn(BaseModel):
 def add_note_routes(app, *, require_video, read_parts, state):
     @app.get('/api/notes')
     def list_notes(video: str | None = None, course: str | None = None,
-                   limit: Annotated[int, Query(ge=1, le=1000)] = 500):
+                   limit: Annotated[int, Query(ge=1, le=1000)] = 500, include_deleted: bool = False):
+        # include_deleted：網頁合併用，讓別台裝置刪掉的備註也能同步刪掉
         catalog = app.state.catalog
-        notes = app.state.store.notes(video, course, limit)
+        notes = app.state.store.notes(video, course, limit, include_deleted)
         for note in notes:
             if note['video'] not in catalog.videos:
                 note['orphan'] = True
