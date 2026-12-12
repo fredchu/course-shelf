@@ -149,6 +149,7 @@ export function useBackgroundPlay(
     // 鎖定畫面時 iPhone 會暫停影片，可能比「畫面藏起來」的通知早一點到：等一下再決定要不要跟著停聲音
     const onPause = () => {
       log(t().logVideoPause, v, audio)
+      if (reviving) return
       if (unlocked && Date.now() - userAt < 1000) audio.pause()
     }
     const onEnded = () => { audio.pause() }
@@ -259,9 +260,46 @@ export function useBackgroundPlay(
     for (const name of audioEvents) audio.addEventListener(name, onAudioEvent)
 
     // 量影音差：紀錄打開時，兩邊都在播就每秒記一次「聲音減影片」幾秒，另外每 5 秒把紀錄送回伺服器
+    // 播放位置是播放器自己報的，畫面有沒有真的換格要另外數：每秒實際畫出幾格、最後一格是影片第幾秒
+    let frames = 0, lastFrame = -1, frameHandle = 0
+    const countFrame = (_: number, meta: VideoFrameCallbackMetadata) => {
+      frames++; lastFrame = meta.mediaTime
+      frameHandle = v.requestVideoFrameCallback(countFrame)
+    }
+    if ('requestVideoFrameCallback' in v) frameHandle = v.requestVideoFrameCallback(countFrame)
+    // iPhone 倒轉後有時畫面停在某一格不再更新，播放位置和聲音照走（實機重現：H.264、HEVC 都會）。
+    // 連續 2 秒沒畫出新的一格就算卡住：先原地重跳一次，還不行就讓影片停一下再播；每段卡住最多救兩次
+    let still = 0, revives = 0, reviving = false
+    const videoState = () => {
+      const b = v.buffered
+      let range = 'none'
+      for (let i = 0; i < b.length; i++) if (b.start(i) <= v.currentTime && v.currentTime <= b.end(i)) range = `${b.start(i).toFixed(1)}-${b.end(i).toFixed(1)}`
+      return ` rs${v.readyState} ns${v.networkState} buf${range}`
+    }
+    const revive = () => {
+      revives += 1
+      if (revives === 1) {
+        log(`畫面卡住，原地重跳${videoState()}`, v, audio)
+        chaseTo = audio.currentTime
+        v.currentTime = audio.currentTime
+      } else {
+        log(`畫面還卡著，停一下再播${videoState()}`, v, audio)
+        reviving = true
+        v.pause()
+        void v.play().catch(() => {}).finally(() => { reviving = false })
+      }
+    }
     const meter = window.setInterval(() => {
-      if (!logging() || !unlocked || hidden() || v.paused || audio.paused || v.seeking || audio.seeking) return
-      log(t().logGap((audio.currentTime - v.currentTime).toFixed(3)), v, audio)
+      const shown = frames
+      frames = 0
+      const playing = unlocked && !hidden() && !v.paused && !audio.paused && !v.seeking && !audio.seeking
+      if ('requestVideoFrameCallback' in v && playing) {
+        if (shown > 0) { if (revives) log(`畫面恢復（救了 ${revives} 次）`, v, audio); still = 0; revives = 0 }
+        else if (++still >= 2 && revives < 2) { still = 0; revive() }
+      }
+      if (!logging() || !playing) return
+      const frameNote = 'requestVideoFrameCallback' in v ? ` ▣${shown}@${lastFrame.toFixed(1)}${shown ? '' : videoState()}` : ''
+      log(t().logGap((audio.currentTime - v.currentTime).toFixed(3)) + frameNote, v, audio)
     }, 1000)
     const sender = window.setInterval(() => sendLog(false), 5000)
 
@@ -319,6 +357,7 @@ export function useBackgroundPlay(
       clearTimeout(settleTimer)
       clearTimeout(startTimer)
       clearInterval(meter)
+      if (frameHandle && 'cancelVideoFrameCallback' in v) v.cancelVideoFrameCallback(frameHandle)
       clearInterval(sender)
       sendLog(true)
       bar.disconnect()
