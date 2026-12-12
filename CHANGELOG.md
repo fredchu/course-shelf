@@ -1,5 +1,12 @@
 # 更新紀錄 Changelog
 
+## 未發布 Unreleased
+
+### 修正 Fixes
+
+- 手機一打開播放頁就按播放，聲音先從續播點出來，接著又被拉回影片開頭，等畫面跳到續播點才再跳回去：影片在 0 秒開始播時，聲音被拉去對齊 0 秒。現在等到續播跳轉之前，都不讓 0 秒的影片拉動聲音。
+  Pressing play right after opening a video on a phone started the sound at the resume point, then pulled it back to the start, then forward again once the picture reached the resume point: the video starting at 0 s pulled the audio along. Until the resume seek happens, the video at 0 s no longer moves the audio.
+
 ## 0.5.0 - 2026-12-12
 
 ### 新增 Features

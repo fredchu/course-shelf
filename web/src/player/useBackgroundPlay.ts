@@ -60,6 +60,7 @@ export function useBackgroundPlay(
     // 聲音真的在播才把影片靜音；聲音播不起來就照舊由影片發聲
     const syncMute = () => { if (dual && !hidden()) v.muted = unlocked && !audio.paused }
     const follow = () => {
+      if (starting) return
       if (Math.abs(audio.currentTime - v.currentTime) > 0.3 * (v.playbackRate || 1)) audio.currentTime = v.currentTime
       audio.playbackRate = v.playbackRate
     }
@@ -67,8 +68,16 @@ export function useBackgroundPlay(
     // 一進頁面就先載入聲音，而且直接從續播點載，第一次按播放時聲音才不會晚好幾秒才出來
     if (dual) { audio.src = src; if (video.position > 0) audio.currentTime = video.position }
     // 影片還沒拿到長度前，續播點還沒套上、影片停在 0 秒：這時按播放，聲音從續播點開始，
-    // 等續播的跳轉發生時不拉聲音，改讓畫面追過來（實機量過：否則先聽到開頭幾秒才跳走）
+    // 等續播的跳轉發生時不拉聲音，改讓畫面追過來（實機量過：否則先聽到開頭幾秒才跳走）。
+    // 續播跳轉之前，影片在 0 秒開始播、或先跳一次 0 秒，都不能把聲音拉回 0 秒（實機量過：聲音先在續播點、
+    // 被拉回開頭，影片跳到續播點又拉回去）。拿到長度後 5 秒還沒等到續播跳轉就放掉，照一般同步
     let starting = false
+    let startTimer = 0
+    const onMeta = () => {
+      if (!starting) return
+      clearTimeout(startTimer)
+      startTimer = window.setTimeout(() => { starting = false }, 5000)
+    }
     // iPhone 同時只讓一個有聲音的播放器播：影片沒靜音就開始播，會把剛起步的聲音中止（AbortError，實機量過），
     // 所以叫聲音播之前先把影片靜音；聲音播不起來再讓影片出聲
     const unlock = () => {
@@ -96,7 +105,7 @@ export function useBackgroundPlay(
     let settleTimer = 0
     let driftAt = 0
     const rate = () => v.playbackRate || 1
-    const busy = () => leading || chaseTo !== null
+    const busy = () => starting || leading || chaseTo !== null
     const settle = () => {
       clearTimeout(settleTimer)
       settleTimer = window.setTimeout(() => { leading = false; chaseTo = null }, 5000)
@@ -126,9 +135,16 @@ export function useBackgroundPlay(
       if (chaseTo !== null && Math.abs(v.currentTime - chaseTo) < 0.1) return
       chaseTo = null
       if (audio.paused) return
+      // 只認跳到聲音附近的那一次（續播點）；在那之前的其他跳轉不動聲音
+      if (starting) {
+        if (Math.abs(audio.currentTime - v.currentTime) >= 5) return
+        starting = false
+        clearTimeout(startTimer)
+        leading = true
+        settle()
+        return
+      }
       leading = true
-      // 只認跳到聲音附近的那一次（續播點）；續播沒發生、之後使用者自己跳的照一般跳轉處理
-      if (starting) { starting = false; if (Math.abs(audio.currentTime - v.currentTime) < 5) { settle(); return } }
       settle()
       audio.currentTime = v.currentTime
     }
@@ -137,7 +153,7 @@ export function useBackgroundPlay(
     const onSeeked = () => {
       // 還沒開始播：聲音先跳到影片的位置預載（例如續播點），第一次按播放才不會等聲音去抓資料
       if (!unlocked) { if (dual && !v.seeking && Math.abs(audio.currentTime - v.currentTime) > 0.3) audio.currentTime = v.currentTime; return }
-      if (hidden() || v.seeking) return
+      if (hidden() || v.seeking || starting) return
       const ahead = audio.currentTime - v.currentTime
       if (chaseTo !== null) {
         log(t().logChased(ahead.toFixed(3)), v, audio)
@@ -216,6 +232,7 @@ export function useBackgroundPlay(
     v.addEventListener('pause', onPause)
     v.addEventListener('ended', onEnded)
     v.addEventListener('seeking', onSeeking)
+    v.addEventListener('loadedmetadata', onMeta)
     v.addEventListener('seeked', onSeeked)
     v.addEventListener('ratechange', onRate)
     v.addEventListener('timeupdate', onDrift)
@@ -247,6 +264,7 @@ export function useBackgroundPlay(
     }
     return () => {
       clearTimeout(settleTimer)
+      clearTimeout(startTimer)
       clearInterval(meter)
       clearInterval(sender)
       sendLog(true)
@@ -263,6 +281,7 @@ export function useBackgroundPlay(
       v.removeEventListener('pause', onPause)
       v.removeEventListener('ended', onEnded)
       v.removeEventListener('seeking', onSeeking)
+      v.removeEventListener('loadedmetadata', onMeta)
       v.removeEventListener('seeked', onSeeked)
       v.removeEventListener('ratechange', onRate)
       v.removeEventListener('timeupdate', onDrift)
