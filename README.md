@@ -28,6 +28,8 @@ A self-hosted shelf for the course and lecture videos you already own: pick up w
   **Chapters** — drop a `parts.json` next to a video for clickable sections.
 - **繁體中文與英文介面**：跟著瀏覽器語言，也可以在選單切換。加語言只要多一個字典檔，見 [docs/i18n.md](docs/i18n.md)。
   **Traditional Chinese and English UI** — follows the browser language, switchable from a menu. Adding a language takes one dictionary file; see [docs/i18n.md](docs/i18n.md).
+- **給 AI 助手**：唯讀介面加一個技能（`skills/course-shelf`），讓 AI 助手看得到你看到哪、在哪個段落、前後講了什麼，也能拿整堂字幕整理重點。見下方〈給 AI 助手〉。
+  **For AI agents** — a read-only API and an agent skill (`skills/course-shelf`) so your assistant can see where you stopped, which part you are in, what was just said, and fetch a whole lesson's subtitles to summarise it.
 - **收藏、新上架、倍速快捷鍵、每門課記住慣用速度。**
   **Favourites, “new on the shelf”, speed shortcuts, per-course remembered speed.**
 
@@ -162,6 +164,27 @@ python3 sync/course_sync.py --src ~/Videos/source --dest /path/to/shelf --dry-ru
 
 macOS 每天自動跑：改好 `deploy/course-sync.plist.example` 再用 `launchctl bootstrap` 安裝。
 To run daily on macOS, edit `deploy/course-sync.plist.example` and install it with `launchctl bootstrap`.
+
+## 給 AI 助手 For AI agents
+
+`skills/course-shelf` 是一個 AI 助手技能：`SKILL.md` 告訴助手什麼時候、怎麼查，`bin/course-shelf` 是只讀不寫的指令，只需要 `sh` 和 `curl`，不會改動進度或收藏。它用的是伺服器的 `/api/agent/` 唯讀網址。
+`skills/course-shelf` is an Agent Skill (the folder format Claude Code and other agents load): a `SKILL.md` that tells the assistant when and how to look, and `bin/course-shelf`, a read-only command that needs only `sh` and `curl`. It reads the server's `/api/agent/` endpoints and never changes progress or favourites.
+
+裝到 Claude Code ／ Install for Claude Code：
+
+```sh
+ln -s "$PWD/skills/course-shelf" ~/.claude/skills/course-shelf
+```
+
+其他支援這種技能格式的助手：把同一個資料夾連到它們的技能目錄。／ Other agents that read Agent Skills: link the same folder into their skills directory.
+
+在 `~/.config/course-shelf/agent.env`（或環境變數）寫伺服器在哪 ／ Tell it where your server is in `~/.config/course-shelf/agent.env` (or the environment variable)：
+
+```
+COURSE_SHELF_URL=https://shelf.example.ts.net   # 預設 default http://127.0.0.1:8850
+```
+
+⚠️ 這些網址跟網站一樣沒有登入，伺服器只該開在私人網路上。／ Like the rest of the site these endpoints have no login; keep the server on a private network.
 
 ## 開發 Development
 

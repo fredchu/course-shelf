@@ -1,0 +1,90 @@
+#!/bin/sh
+# Read-only course shelf agent client. Configuration is data, never shell code.
+fail() {
+  printf '%s / %s' "$2" "$3" | tr '\r\n' '  ' >&2
+  printf '\n' >&2
+  exit "$1"
+}
+usage() {
+  printf '%s\n' 'Usage: course-shelf now [N] | text <id> [part] | video <id> | search <words> | course <id or name> | help' 'Part numbers start at 0; N is 1-20.'
+}
+url_set=${COURSE_SHELF_URL+x}
+config=${XDG_CONFIG_HOME:-$HOME/.config}/course-shelf/agent.env
+if [ -r "$config" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in ''|'#'*|*=*) ;; *) continue ;; esac
+    line=${line%"$(printf '\r')"}
+    key=${line%%=*}; value=${line#*=}
+    # 有引號：只取到收尾引號為止；沒引號：去掉行尾註解（空白加 #）與尾端空白
+    case $value in
+      \"*) rest=${value#\"}; value=\"${rest%%\"*}\" ;;
+      \'*) rest=${value#\'}; value=\'${rest%%\'*}\' ;;
+      *) value=${value%%[[:space:]]#*}; value=${value%"${value##*[![:space:]]}"} ;;
+    esac
+    case $value in \"*\") value=${value#\"}; value=${value%\"} ;; \'*\') value=${value#\'}; value=${value%\'} ;; esac
+    case $key in
+      COURSE_SHELF_URL) [ "$url_set" = x ] || COURSE_SHELF_URL=$value ;;
+    esac
+  done < "$config"
+fi
+COURSE_SHELF_URL=${COURSE_SHELF_URL-http://127.0.0.1:8850}
+COURSE_SHELF_URL=${COURSE_SHELF_URL%/}
+extra() { fail 64 "Unexpected extra argument: $1" "多餘的參數：$1"; }
+id_check() {
+  case $1 in ''|*[!A-Za-z0-9_-]*) fail 4 "Invalid video id: $1" "無效的影片代號：$1" ;; esac
+}
+cmd=${1-help}
+[ "$#" -eq 0 ] || shift
+json=yes
+case $cmd in
+  help|-h|--help) [ "$#" -eq 0 ] || extra "$1"; usage; exit 0 ;;
+  now)
+    [ "$#" -le 1 ] || extra "$2"
+    if [ "$#" -eq 1 ]; then
+      case $1 in [1-9]|1[0-9]|20) ;; *) fail 64 'N must be digits from 1 to 20' 'N 必須是 1 到 20 的數字' ;; esac
+      path=/api/agent/now?recent=$1
+    else path=/api/agent/now; fi
+    set -- ;;
+  text|video)
+    [ "$#" -ge 1 ] || fail 64 "Missing video id for $cmd" "$cmd 缺少影片代號"
+    id_check "$1"; id=$1; shift
+    if [ "$cmd" = text ]; then
+      [ "$#" -le 1 ] || extra "$2"
+      path=/api/agent/text/$id; json=no
+      if [ "$#" -eq 1 ]; then
+        case $1 in ''|*[!0-9]*) fail 64 'Part must be digits' '段落編號必須是數字' ;; esac
+        path=$path?part=$1
+      fi
+    else
+      [ "$#" -eq 0 ] || extra "$1"
+      path=/api/agent/video/$id
+    fi
+    set -- ;;
+  search|course)
+    [ "$#" -ge 1 ] || fail 64 "Missing words for $cmd" "$cmd 缺少字詞"
+    [ "$#" -le 1 ] || extra "$2"
+    case $cmd in search) path=/api/agent/search; key=q ;; course) path=/api/agent/course; key=c ;; esac
+    set -- -G --data-urlencode "$key=$1" ;;
+  *) usage >&2; fail 64 "Unknown subcommand: $cmd" "未知的子指令：$cmd" ;;
+esac
+umask 077
+work=$(mktemp -d "${TMPDIR:-/tmp}/course-shelf.XXXXXX" 2>/dev/null) || fail 2 'Cannot create temporary directory' '無法建立暫存目錄'
+trap 'rm -rf "$work"' 0
+trap 'exit 2' HUP INT TERM
+status=$(curl -sS --max-time 30 -o "$work/body" -w '%{http_code}' "$@" "$COURSE_SHELF_URL$path" 2>"$work/error")
+if [ "$?" -ne 0 ] || [ "$status" = 000 ]; then
+  fail 2 "Connection failed; check COURSE_SHELF_URL=$COURSE_SHELF_URL" "連線失敗；請檢查 COURSE_SHELF_URL=$COURSE_SHELF_URL"
+fi
+case $status in
+  2??) ;;
+  404) snippet=$(dd if="$work/body" bs=1 count=600 2>/dev/null | tr '\r\n' '  ')
+       fail 4 "Not found: $snippet" "找不到：$snippet" ;;
+  422) fail 64 'The server rejected the arguments' '伺服器不接受這些參數' ;;
+  *) snippet=$(dd if="$work/body" bs=1 count=200 2>/dev/null | tr '\r\n' '  ')
+     fail 5 "HTTP $status: $snippet" "HTTP $status：$snippet" ;;
+esac
+if [ "$json" = yes ]; then
+  first=$(LC_ALL=C tr -d '[:space:]' < "$work/body" | dd bs=1 count=1 2>/dev/null)
+  case $first in '{'|'[') ;; *) fail 5 'Expected a JSON response' '預期收到 JSON 回應' ;; esac
+fi
+cat "$work/body"

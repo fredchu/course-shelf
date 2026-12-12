@@ -4,6 +4,8 @@
 
 ### 新增 Features
 
+- 給 AI 助手的唯讀介面 `/api/agent/`（看到哪與前後字幕、整支或單段字幕、影片資訊、找影片、整門課）與技能 `skills/course-shelf`。
+  A read-only API for AI agents under `/api/agent/` (current position with surrounding subtitles, whole-video or per-part subtitles, video details, search, whole course) and the agent skill `skills/course-shelf`.
 - 有段落的影片，只要工具列出現（播放或暫停都算），進度條目前位置上方就會標出所在段落的標題；滑過或拖動進度條時讓給原本的預覽，手機上排在時間上面。
   For videos with parts, whenever the controls are showing (playing or paused), the current part's title is shown above the progress bar at the playhead. It gives way to the hover preview while pointing at or dragging the bar, and sits above the time on phones.
 - 電腦的劇院模式和全螢幕時，段落標籤的字放大（視窗越寬越大，最大 24 像素）。
