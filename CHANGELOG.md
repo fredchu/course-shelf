@@ -1,19 +1,19 @@
 # 更新紀錄 Changelog
 
-## 未發布 Unreleased
+## 0.6.0 - 2026-12-12
 
 ### 新增 Features
 
-- 播放頁加入書籤鈕（控制列、電腦快捷鍵 `B`、手機播放器下方常駐鈕），按下自動往前推 3 秒記錄，不暫停影片也不中斷背景播放。
-  Bookmark button on the watch page (player controls, `B` hotkey on desktop, persistent button below the phone player) that records 3 s earlier without pausing playback or interrupting background audio.
-- 播放頁備註面板：可編輯文字、改成掛整段、刪除，並可由伺服器用 `ffmpeg` 從原始影片擷取該秒截圖。
-  Notes panel on the watch page with editing, move-to-part, deletion, and server-side `ffmpeg` screenshots from the original video.
+- 播放頁加入書籤鈕（播放器下方的「書籤」鈕、電腦快捷鍵 `B`；全螢幕與劇院模式在控制列），按下自動往前推 3 秒記錄，不暫停影片也不中斷背景播放，4 秒內可復原。
+  Bookmark button on the watch page (labelled button below the player, `B` on desktop, player controls in fullscreen and theater mode) that records 3 s earlier without pausing playback or interrupting background audio, with a 4-second Undo.
+- 播放頁備註面板：可編輯文字、時間改成現在、套用整段、刪除，並可由伺服器用 `ffmpeg` 從原始影片擷取該秒截圖。
+  Notes panel on the watch page with editing, set-time-to-now, apply-to-whole-part, deletion, and server-side `ffmpeg` screenshots from the original video.
 - 備註與學習卡作答採本機優先與離線排隊補送，頂部顯示「N 則未同步」，被伺服器拒絕的項目不會靜默丟棄。
   Offline-first storage and sync queue for notes and card answers with an unsynced count in the header; server-rejected items stay on the device instead of being dropped.
 - 新增「全部備註」頁（`/notes`），跨影片列出最新備註，支援依課程篩選。
   New All Notes page (`/notes`) listing notes across all videos (newest first) with a course filter.
-- 備註匯出支援單支影片或整門課，提供 Markdown 壓縮檔（含 `shots/`）與圖片內嵌的可列印單檔 HTML；「附字幕原文」預設關閉，並可選擇附上學習卡。
-  Export notes for a video or a whole course as a Markdown zip (with `shots/`) or a printable single-file HTML with embedded images; attaching subtitles is off by default, with an option to include learning cards.
+- 備註匯出支援整門課或全部，提供 Markdown 壓縮檔（含 `shots/`）與圖片內嵌的可列印單檔 HTML；「附字幕原文」預設關閉，並可選擇附上學習卡。
+  Export notes for a whole course or everything as a Markdown zip (with `shots/`) or a printable single-file HTML with embedded images; attaching subtitles is off by default, with an option to include learning cards.
 - 學習卡支援通用 JSON 格式（`course-shelf-card/1`），播放頁依段落顯示題目、自動儲存作答並顯示批改；詳見 [docs/notes-and-cards.md](docs/notes-and-cards.md)。
   Learning cards using a generic JSON format (`course-shelf-card/1`) with per-segment prompts, auto-saved answers, and grades shown on the watch page; see [docs/notes-and-cards.md](docs/notes-and-cards.md).
 - 唯讀助手技能 `skills/course-shelf` 新增讀取影片書籤、備註、截圖與學習卡指令；另新增寫入技能 `skills/course-shelf-cards`，透過 `/api/agent-write/` 匯入卡片與寫回批改。
