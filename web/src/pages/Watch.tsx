@@ -2,6 +2,7 @@ import { FileDown, FileText, SkipForward, Star } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, media, type VideoDetail, type VideoOut } from '../api'
 import { Label, Stamps } from '../components/Marks'
+import { NotesPanel } from '../components/Notes'
 import { SaveButton } from '../components/SaveButton'
 import { clock, dayOf } from '../format'
 import { flushProgress, localMeta, pendingFavorite, queueFavorite, localSrc, localSub, queueProgress, withLocalProgress } from '../offline'
@@ -84,7 +85,7 @@ export function Watch({ vid }: { vid: string }) {
       <section className="watch-stage" aria-label={messages.player}>
         <Player key={`${vid}:${data.src}`} video={video} src={data.src} subSrc={data.sub} onProgress={progress} />
       </section>
-      {video.parts && video.parts.length > 0 && <Parts parts={video.parts} />}
+      <WatchPanels key={video.id} video={video} />
       {ended && video.next && (
         <a className="btn btn-primary watch-next" href={href.watch(video.next)} onClick={onLink}>
           <SkipForward size={16} aria-hidden />{messages.playNext}{neighbors.next ? `${messages.colon}${neighbors.next.title}` : ''}
@@ -122,6 +123,7 @@ export function Watch({ vid }: { vid: string }) {
             <div><dt><kbd>Backspace</kbd></dt><dd>{messages.normalSpeed}</dd></div>
             <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>{messages.seek15}</dd></div>
             <div><dt><kbd>Shift</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>{messages.seek60}</dd></div>
+            <div><dt><kbd>B</kbd></dt><dd>{messages.addBookmark}</dd></div>
             <div><dt><kbd>T</kbd></dt><dd>{messages.theaterHelp}</dd></div>
             <div><dt>{messages.hold}</dt><dd>{messages.holdHelp}</dd></div>
           </dl>
@@ -130,6 +132,33 @@ export function Watch({ vid }: { vid: string }) {
       </div>
     </article>
   )
+}
+
+function WatchPanels({ video }: { video: VideoDetail }) {
+  const messages = useT()
+  const tabs = [
+    ...(video.parts?.length ? [{ id: 'parts', label: messages.parts }] : []),
+    { id: 'notes', label: messages.notes },
+    ...(video.has_card ? [{ id: 'card', label: messages.learningCard }] : []),
+  ]
+  const [active, setActive] = useState(tabs[0].id)
+  return <div className="watch-panels">
+    {tabs.length > 1 && <div className="watch-tabs" data-bg-ignore role="tablist" aria-label={messages.lesson}>
+      {tabs.map(tab => <button key={tab.id} type="button" role="tab" id={`tab-${tab.id}`} aria-controls={`panel-${tab.id}`}
+        aria-selected={active === tab.id} tabIndex={active === tab.id ? 0 : -1} onClick={() => setActive(tab.id)} onKeyDown={e => {
+          const index = tabs.findIndex(item => item.id === tab.id)
+          const next = e.key === 'ArrowRight' ? (index + 1) % tabs.length : e.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
+            : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1
+          if (next < 0) return
+          e.preventDefault(); e.stopPropagation()
+          setActive(tabs[next].id)
+          document.getElementById(`tab-${tabs[next].id}`)?.focus()
+        }}>{tab.label}</button>)}
+    </div>}
+    {video.parts?.length ? <div id="panel-parts" className={`watch-panel${active === 'parts' ? ' is-active' : ''}`}><Parts parts={video.parts} /></div> : null}
+    <div id="panel-notes" className={`watch-panel${active === 'notes' ? ' is-active' : ''}`}><NotesPanel video={video} /></div>
+    {video.has_card && <div id="panel-card" className={`watch-panel${active === 'card' ? ' is-active' : ''}`} data-card-slot data-bg-ignore />}
+  </div>
 }
 
 // 收藏：按了先改畫面，存不到就改回來並說明

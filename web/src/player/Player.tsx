@@ -6,6 +6,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom'
 import { RotateCcw, RotateCw } from 'lucide-react'
 import { api, media, type VideoDetail } from '../api'
+import { BookmarkButton } from '../components/Notes'
+import { addBookmark } from '../notes'
+import { clock } from '../format'
 import { RATES_MENU } from './speed'
 import { maskStuckRemote } from './remoteGuard'
 import { newerElsewhere, ResumeState, SendGate } from './resume'
@@ -68,9 +71,14 @@ export function Player({ video, src, subSrc, onProgress }: {
   }, [])
   const [error, setError] = useState('')
   const [fakeFs, setFakeFs] = useState(false)
-  const [flash, setFlash] = useState<{ text: string; n: number } | null>(null)
-  const notify = useCallback((text: string) => setFlash(f => ({ text, n: (f?.n ?? 0) + 1 })), [])
-  useHotkeys(ref, notify)
+  const [flash, setFlash] = useState<{ text: string; n: number; duration: number } | null>(null)
+  const notify = useCallback((text: string, duration = 700) => setFlash(f => ({ text, duration, n: (f?.n ?? 0) + 1 })), [])
+  const bookmark = useCallback(() => {
+    if (!ref.current) return
+    const note = addBookmark(video, ref.current.currentTime, video.parts)
+    notify(t().bookmarkAdded(clock(note.at)), 2000)
+  }, [video, notify])
+  useHotkeys(ref, notify, bookmark)
   const [theater, toggleTheater] = useTheater()
   // 劇院按鈕插進播放器自己的工具列（全螢幕鍵左邊），工具列是播放器畫出來的，掛載後才找得到
   const [barEnd, setBarEnd] = useState<Element | null>(null)
@@ -106,7 +114,7 @@ export function Player({ video, src, subSrc, onProgress }: {
   useBackgroundPlay(ref, video, soundSrc, poster, jump, reportBackground)
   useEffect(() => {
     if (!flash) return
-    const timer = window.setTimeout(() => setFlash(null), 700)
+    const timer = window.setTimeout(() => setFlash(null), flash.duration)
     return () => clearTimeout(timer)
   }, [flash])
   const save = useCallback(() => {
@@ -181,6 +189,7 @@ export function Player({ video, src, subSrc, onProgress }: {
   }, [fakeFs])
   const chapters = useChapters(video.parts)
   return (
+    <>
     <div ref={stageRef} className={`stage${fakeFs ? ' is-fs' : ''}`}>
       <I18nProvider locale={locale}>
         {/* 10.7.1 的 VideoPlayer 本身就是 provider，沒有 .Provider 靜態成員。 */}
@@ -203,12 +212,13 @@ export function Player({ video, src, subSrc, onProgress }: {
             <button type="button" className="skip skip-prev" onClick={() => jump(-15)} aria-label={messages.rewind15}><RotateCcw size={30} aria-hidden /><span>15</span></button>
             <button type="button" className="skip skip-next" onClick={() => jump(15)} aria-label={messages.forward15}><RotateCw size={30} aria-hidden /><span>15</span></button>
             {barEnd && createPortal(
+              <><BookmarkButton onClick={bookmark} />
               <button type="button" className="media-button theater-button" onClick={toggleTheater} aria-pressed={theater}
                 aria-label={theater ? messages.exitTheater : messages.theater} title={theater ? messages.exitTheaterTitle : messages.theaterTitle}>
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                   {theater ? <rect x="5" y="7" width="14" height="10" rx="1.5" /> : <rect x="2" y="6" width="20" height="12" rx="1.5" />}
                 </svg>
-              </button>, barEnd)}
+              </button></>, barEnd)}
             {slider && video.parts?.length ? createPortal(<PausedPart video={ref} parts={video.parts} bar={slider} />, slider) : null}
           </NeutralVideoSkin>
         </VideoPlayer>
@@ -225,6 +235,8 @@ export function Player({ video, src, subSrc, onProgress }: {
         </button>
       )}
     </div>
+    <BookmarkButton onClick={bookmark} persistent />
+    </>
   )
 }
 

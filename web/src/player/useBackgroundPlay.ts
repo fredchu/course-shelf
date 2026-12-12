@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react'
+import { isBgIgnored } from './bgIgnore'
 import type { VideoDetail } from '../api'
 import { t } from '../i18n'
 
@@ -56,7 +57,10 @@ export function useBackgroundPlay(
     // 最近一次使用者親手操作的時間：只有這種暫停才連聲音一起停。
     // iPhone 鎖定時會先暫停影片，「頁面藏起來」的通知可能晚將近一秒才到，不能靠它判斷
     let userAt = 0
-    const touched = () => { userAt = Date.now() }
+    const touched = (e?: Event) => {
+      if (isBgIgnored(e?.target ?? null)) return
+      userAt = Date.now()
+    }
     const hidden = () => document.visibilityState === 'hidden'
     // 聲音真的在播才把影片靜音；聲音播不起來就照舊由影片發聲
     const syncMute = () => { if (dual && !hidden()) v.muted = unlocked && !audio.paused }

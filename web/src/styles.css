@@ -402,3 +402,24 @@ a.section-meta { color: var(--ink-soft); text-decoration: underline; text-underl
 .seg button[aria-pressed='true'] { background: var(--manila); color: var(--manila-ink); }
 .fav-group { display: grid; gap: 12px; }
 .fav-group-head { display: flex; align-items: baseline; justify-content: space-between; font-size: 17px; margin: 0; }
+
+/* 備註沿用借書卡的紙色與格線，各列保留直接操作的空間。 */
+.notes-panel { padding: 14px 18px 10px; }
+.notes-panel header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-bottom: 6px; border-bottom: 1.5px solid var(--manila-ink); }
+.notes-panel h2 { font: 600 14px var(--sans); margin: 0; }
+.notes-panel header span { font-size: 12px; }
+.notes-panel ol { list-style: none; padding: 0; margin: 0; }
+.note-row { padding: 8px 0; border-bottom: 1px solid var(--manila-line); display: grid; gap: 8px; }
+.note-heading { display: flex; align-items: baseline; gap: 10px; font-size: 14px; overflow-wrap: anywhere; }
+.notes-panel button { min-height: 44px; padding: 8px 10px; border: 0; border-radius: var(--radius); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.notes-panel button:hover { background: var(--manila-deep); }
+.notes-panel .note-time { font-family: var(--num); font-weight: 700; flex: none; }
+.note-text { width: 100%; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-text.is-empty, .notes-empty { color: var(--ink-soft); }
+.notes-panel textarea { width: 100%; min-height: 100px; padding: 10px; resize: vertical; border: 1px solid var(--manila-line); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: 400 16px/1.6 var(--sans); }
+.note-shot { display: block; width: 100%; height: auto; border-radius: var(--radius); }
+.note-actions, .note-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 13px; }
+.note-actions button { border: 1px solid var(--manila-line); }
+.note-actions button[aria-pressed='true'] { border-color: var(--green); background: var(--manila-deep); }
+.notes-panel .note-delete, .notes-warning { color: var(--warn); }
+.notes-empty { margin: 12px 0; font-size: 14px; }
