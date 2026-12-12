@@ -2,7 +2,7 @@ import { selectError, usePlayer } from '@videojs/react'
 import { I18nProvider } from '@videojs/react/i18n'
 import { NeutralVideoSkin, VideoPlayer, Video } from '@videojs/react/video'
 import '@videojs/react/video/neutral-skin.css'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { RotateCcw, RotateCw } from 'lucide-react'
 import { api, media, type VideoDetail } from '../api'
@@ -73,11 +73,13 @@ export function Player({ video, src, subSrc, onProgress }: {
   const [theater, toggleTheater] = useTheater()
   // 劇院按鈕插進播放器自己的工具列（全螢幕鍵左邊），工具列是播放器畫出來的，掛載後才找得到
   const [barEnd, setBarEnd] = useState<Element | null>(null)
+  const [slider, setSlider] = useState<HTMLElement | null>(null)
   useEffect(() => {
     let frame = 0
     const find = () => {
       const end = stageRef.current?.querySelector('.video-controls-trailing')
-      if (end) setBarEnd(end); else frame = requestAnimationFrame(find)
+      const bar = stageRef.current?.querySelector<HTMLElement>('.media-time-slider')
+      if (end && bar) { setBarEnd(end); setSlider(bar) } else frame = requestAnimationFrame(find)
     }
     find()
     return () => cancelAnimationFrame(frame)
@@ -204,6 +206,7 @@ export function Player({ video, src, subSrc, onProgress }: {
                   {theater ? <rect x="5" y="7" width="14" height="10" rx="1.5" /> : <rect x="2" y="6" width="20" height="12" rx="1.5" />}
                 </svg>
               </button>, barEnd)}
+            {slider && video.parts?.length ? createPortal(<PausedPart video={ref} parts={video.parts} bar={slider} />, slider) : null}
           </NeutralVideoSkin>
         </VideoPlayer>
       </I18nProvider>
@@ -232,4 +235,34 @@ function useChapters(parts: VideoDetail['parts']) {
   }, [parts])
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
   return url
+}
+
+// 暫停時在進度條目前位置上方標出所在段落（手機沒有滑過預覽，暫停時也看得到自己停在哪一段）
+function PausedPart({ video, parts, bar }: { video: React.RefObject<HTMLVideoElement | null>; parts: { start: number; title: string }[]; bar: HTMLElement }) {
+  const [at, setAt] = useState<{ index: number; ratio: number } | null>(null)
+  const label = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const v = video.current
+    if (!v) return
+    const update = () => {
+      if (!v.paused || !(v.currentTime > 0) || !Number.isFinite(v.duration) || v.duration <= 0) { setAt(null); return }
+      let index = 0
+      while (index + 1 < parts.length && parts[index + 1].start <= v.currentTime + 0.5) index++
+      setAt({ index, ratio: Math.min(1, v.currentTime / v.duration) })
+    }
+    update()
+    const events = ['pause', 'play', 'seeked', 'timeupdate', 'loadedmetadata', 'durationchange']
+    events.forEach(e => v.addEventListener(e, update))
+    return () => events.forEach(e => v.removeEventListener(e, update))
+  }, [video, parts])
+  // 標籤中心對準目前位置，碰到進度條兩端就停住，不超出畫面
+  useLayoutEffect(() => {
+    const el = label.current
+    if (!el || !at) return
+    const width = bar.clientWidth
+    const half = el.offsetWidth / 2
+    el.style.left = `${Math.min(Math.max(at.ratio * width, half), Math.max(half, width - half))}px`
+  }, [at, bar])
+  if (!at) return null
+  return <div ref={label} className="paused-part" aria-hidden>{parts[at.index].title}</div>
 }

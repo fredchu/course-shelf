@@ -1,5 +1,12 @@
 # 更新紀錄 Changelog
 
+## 未發布 Unreleased
+
+### 新增 Features
+
+- 有段落的影片暫停時，進度條目前位置上方會標出所在段落的標題；滑過或拖動進度條時讓給原本的預覽，手機上排在時間上面。
+  When a video with parts is paused, the current part's title is shown above the progress bar at the playhead. It gives way to the hover preview while pointing at or dragging the bar, and sits above the time on phones.
+
 ## 0.3.2 - 2026-12-11
 
 ### 修正 Fixes
