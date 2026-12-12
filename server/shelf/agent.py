@@ -93,3 +93,38 @@ def add_agent_routes(app, *, video_out, require_video, require_course, load_prog
         return dict(out, parts=part_ranges(read_parts(video), out['length']),
                     stamps=progress.get(vid, {}).get('stamps', []),
                     prev=prev, next=dict(id=following, title=catalog.videos[following].title) if following else None)
+
+    def order(catalog):
+        return {vid: i for i, vid in enumerate(
+            vid for course in catalog.courses for _, ids in course.chapters for vid in ids)}
+
+    @app.get('/api/agent/search')
+    def search(q: str = Query(..., min_length=1)):
+        catalog, progress = app.state.catalog, load_progress()
+        key = q.casefold()
+        rank = order(catalog)
+        hits = [v for v in catalog.videos.values()
+                if any(key in (text or '').casefold()
+                       for text in (v.title, require_course(catalog, v.course).title, v.chapter))]
+        at = lambda v: progress.get(v.id, {}).get('watched_at', 0)
+        hits.sort(key=lambda v: (0, -at(v)) if at(v) else (1, rank.get(v.id, 0)))
+        return dict(results=[summary(catalog, v, progress) for v in hits[:30]])
+
+    @app.get('/api/agent/course')
+    def course(c: str = Query(..., min_length=1)):
+        catalog, progress = app.state.catalog, load_progress()
+        key = c.casefold()
+        found = [x for x in catalog.courses if key in (x.id.casefold(), x.title.casefold())]
+        if not found:
+            found = [x for x in catalog.courses if key in x.id.casefold() or key in x.title.casefold()]
+        if len(found) != 1:
+            raise HTTPException(404, dict(message='Course not found or ambiguous',
+                                          courses=[dict(id=x.id, title=x.title) for x in catalog.courses]))
+        chosen, number, chapters = found[0], 0, []
+        for title, ids in chosen.chapters:
+            videos = []
+            for i, vid in enumerate(ids, 1):
+                number += 1
+                videos.append(dict(summary(catalog, catalog.videos[vid], progress), number=number, number_in_chapter=i))
+            chapters.append(dict(title=title, videos=videos))
+        return dict(course=dict(id=chosen.id, title=chosen.title), chapters=chapters)
