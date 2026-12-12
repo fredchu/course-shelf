@@ -6,6 +6,8 @@
 
 - 手機一打開播放頁就按播放，聲音先從續播點出來，接著又被拉回影片開頭，等畫面跳到續播點才再跳回去：影片在 0 秒開始播時，聲音被拉去對齊 0 秒。現在等到續播跳轉之前，都不讓 0 秒的影片拉動聲音。
   Pressing play right after opening a video on a phone started the sound at the resume point, then pulled it back to the start, then forward again once the picture reached the resume point: the video starting at 0 s pulled the audio along. Until the resume seek happens, the video at 0 s no longer moves the audio.
+- 手機剛開始播時影片要等十幾秒才載好，畫面跳到續播點後聲音被拉回去重播，之後一直慢畫面約 0.25 秒：現在畫面往前追聲音；平常差超過 0.2 秒（原本 0.5 秒）就讓畫面追聲音，不再移動聲音。
+  On phones, when the video took over ten seconds to load, the sound was pulled back and replayed once the picture reached the resume point, then stayed about 0.25 s behind. The picture now catches up with the sound, and any gap over 0.2 s (was 0.5 s) is fixed by moving the picture, not the sound.
 
 ## 0.5.0 - 2026-12-12
 

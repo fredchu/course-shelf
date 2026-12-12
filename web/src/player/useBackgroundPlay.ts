@@ -71,7 +71,10 @@ export function useBackgroundPlay(
     // 等續播的跳轉發生時不拉聲音，改讓畫面追過來（實機量過：否則先聽到開頭幾秒才跳走）。
     // 續播跳轉之前，影片在 0 秒開始播、或先跳一次 0 秒，都不能把聲音拉回 0 秒（實機量過：聲音先在續播點、
     // 被拉回開頭，影片跳到續播點又拉回去）。拿到長度後 5 秒還沒等到續播跳轉就放掉，照一般同步
+    // 影片拿到資料可能要等十幾秒，聲音這段時間一直往前播，所以認續播跳轉要看「跳到續播點」，不看離聲音多近。
+    // 跳到後畫面不管差多遠都往前追聲音（far），不把聲音拉回去重播
     let starting = false
+    let far = false
     let startTimer = 0
     const onMeta = () => {
       if (!starting) return
@@ -135,11 +138,12 @@ export function useBackgroundPlay(
       if (chaseTo !== null && Math.abs(v.currentTime - chaseTo) < 0.1) return
       chaseTo = null
       if (audio.paused) return
-      // 只認跳到聲音附近的那一次（續播點）；在那之前的其他跳轉不動聲音
+      // 只認跳到續播點的那一次；在那之前的其他跳轉不動聲音
       if (starting) {
-        if (Math.abs(audio.currentTime - v.currentTime) >= 5) return
+        if (Math.abs(video.position - v.currentTime) >= 1) return
         starting = false
         clearTimeout(startTimer)
+        far = true
         leading = true
         settle()
         return
@@ -168,19 +172,27 @@ export function useBackgroundPlay(
       if (leading && !audio.paused) {
         leading = false
         tries = 0
-        if (ahead > 0.12 * rate() && ahead < 5 * rate()) chase(audio.currentTime + chaseCost() * rate())
+        const limit = far ? Infinity : 5 * rate()
+        far = false
+        if (ahead > 0.12 * rate() && ahead < limit) chase(audio.currentTime + chaseCost() * rate())
         return
       }
       leading = false
       audio.currentTime = v.currentTime
     }
     const onRate = () => { if (unlocked) audio.playbackRate = v.playbackRate }
+    // 差超過 0.2 秒就讓畫面去追聲音（聲音落後也一樣，畫面倒回一點點），不動聲音：動聲音會重播或漏聽，
+    // 而且聲音跳過去還要等資料，實機量到跳完反而落後 0.25 秒、又不到門檻，就一直差著。
     // 跳轉中不校正：影片跳好時，瀏覽器先發 timeupdate 才發 seeked，這裡會搶先把先走的聲音拉回去（實機量過）。
     // 聲音還在跳或在等資料時也不動，校正過一次就等 3 秒：否則聲音跳一次的時間又超過門檻，會無限重跳
     const onDrift = () => {
       if (!unlocked || hidden() || busy() || v.paused || audio.paused || v.seeking || audio.seeking) return
       if (v.readyState < 3 || audio.readyState < 3 || Date.now() - driftAt < 3000) return
-      if (Math.abs(audio.currentTime - v.currentTime) > 0.5 * rate()) { driftAt = Date.now(); audio.currentTime = v.currentTime }
+      if (Math.abs(audio.currentTime - v.currentTime) > 0.2 * rate()) {
+        driftAt = Date.now()
+        tries = 0
+        chase(audio.currentTime + chaseCost() * rate())
+      }
     }
     const visibility = () => {
       log(hidden() ? t().logHidden : t().logVisible, v, audio)
