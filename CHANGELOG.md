@@ -1,6 +1,6 @@
 # 更新紀錄 Changelog
 
-## 未發布 Unreleased
+## 0.4.0 - 2026-12-12
 
 ### 新增 Features
 
