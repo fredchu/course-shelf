@@ -10,12 +10,12 @@ Mark moments while watching, add text and screenshots, export to share, or answe
 
 **A bookmark is a note with empty text**; both live in the same table rather than being separate record types.
 
-- **往前推 3 秒**：按下書籤鈕（播放器控制列、手機播放器下方常駐鈕，或電腦快捷鍵 `B`）時，記錄的時間會自動往前推 3 秒（最小為 0 秒），因為通常聽到重點才會按下。按下時不會暫停播放，也不會打斷 iPhone 背景播放。
-  **3 seconds earlier** — pressing the bookmark button (in the player controls, the persistent button below the phone player, or the `B` hotkey on desktop) records the timestamp 3 seconds before the press (clamped at 0 s), since you usually press after hearing something important. Playback does not pause, and iPhone background audio is not interrupted.
+- **往前推 3 秒**：按下書籤鈕（播放器下方的「書籤」鈕；全螢幕與劇院模式改用控制列上的書籤圖示；電腦也可按 `B`）時，記錄的時間會自動往前推 3 秒（最小為 0 秒），因為通常聽到重點才會按下。按下時不會暫停播放，也不會打斷 iPhone 背景播放。播放器左上角的提示會停 4 秒，按「復原」可以取消這個書籤。
+  **3 seconds earlier** — pressing the bookmark button (the labelled button below the player; the icon in the player controls in fullscreen and theater mode; or `B` on desktop) records the timestamp 3 seconds before the press (clamped at 0 s), since you usually press after hearing something important. Playback does not pause, and iPhone background audio is not interrupted. A 4-second notice in the player offers Undo.
 - **兩種位置**：可掛在特定秒數（`time`），或是掛在整個段落（`part`，限影片有段落檔時）。
   **Two scopes** — a note can attach to a timestamp (`time`) or to a whole part (`part`, when the video has a `parts.json` file).
-- **管理與整理**：在播放頁的備註列表點時間即可跳轉播放，也可編輯文字、改成掛整段、補截圖或刪除。「全部備註」頁（`/notes`）集中顯示所有影片的備註（最新在上），並可依課程篩選。
-  **Managing notes** — click any timestamp in the watch page's notes panel to jump there, or edit text, switch to a whole-part note, capture a screenshot, or delete it. The All Notes page (`/notes`) lists notes across all videos (newest first) with a course filter.
+- **管理與整理**：在播放頁的備註列表點時間即可跳轉播放，也可編輯文字、「時間改成現在」、「套用整段」、補截圖或刪除。「全部備註」頁（`/notes`）集中顯示所有影片的備註（最新在上），並可依課程篩選；點備註的時間會從那一刻開始播。
+  **Managing notes** — click any timestamp in the watch page's notes panel to jump there, or edit text, set its time to now, apply it to the whole part, capture a screenshot, or delete it. The All Notes page (`/notes`) lists notes across all videos (newest first) with a course filter; clicking a note's time starts playback at that moment.
 
 ## 儲存位置與離線同步 / Storage and offline sync
 
@@ -45,9 +45,9 @@ Screenshots are captured on the server with `ffmpeg` from the original video fil
 
 ## 匯出 / Export
 
-可從「全部備註」頁匯出單支影片或整門課的備註，提供兩種格式：
+可從「全部備註」頁匯出整門課或全部的備註，提供兩種格式：
 
-Export notes for a single video or an entire course from the All Notes page in two formats:
+Export notes for an entire course or for everything from the All Notes page in two formats:
 
 - **Markdown 壓縮檔（`.zip`）**：內含 `notes.md` 與 `shots/` 資料夾，圖片以相對路徑連結，解開即可在任何 Markdown 編輯器打開。
   **Markdown zip (`.zip`)** — contains `notes.md` and a `shots/` folder with relative image links that work as soon as you unzip it.
@@ -68,7 +68,7 @@ Export options:
 
 All of these extras are optional; the shelf degrades gracefully when they are absent:
 
-- **沒有段落檔（`parts.json`）**：備註只能掛在時間點上，不會顯示「掛整段」選項。
+- **沒有段落檔（`parts.json`）**：備註只能掛在時間點上，不會顯示「套用整段」選項。
   **No `parts.json`** — notes attach to timestamps only; the “whole part” option is hidden.
 - **沒有字幕**：匯出時不會附上字幕；AI 助手讀取備註時會收到 `context_note: "no_sub"`，明確知道沒有字幕可對照。
   **No subtitles** — exports omit subtitles, and the AI assistant receives `context_note: "no_sub"` instead of guessing.
@@ -181,8 +181,8 @@ On success the server returns `{"version": 1}` (incrementing on each replacement
 | `PUT /api/notes/{id}` | 新增、更新或標記刪除（`deleted: true`）；`updated_at` 較新才寫入。Create, update, or tombstone-delete; writes only when `updated_at` is newer. |
 | `POST /api/notes/{id}/shot` | 用 `ffmpeg` 擷取該備註時間點的畫面。Capture a frame at the note's timestamp with `ffmpeg`. |
 | `GET /api/notes/shot/{id}.jpg` | 取得已擷取的 JPEG 截圖。Fetch the captured JPEG screenshot. |
-| `GET /api/notes/export.zip?video=\|course=&subs=0\|1&card=0\|1` | 匯出 Markdown 壓縮檔（`video` 與 `course` 擇一）。Export Markdown zip (specify exactly one of `video` or `course`). |
-| `GET /api/notes/export.html?video=\|course=&subs=0\|1&card=0\|1` | 匯出可列印單檔 HTML（`video` 與 `course` 擇一）。Export printable single-file HTML (specify exactly one of `video` or `course`). |
+| `GET /api/notes/export.zip?video=\|course=\|all=1&subs=0\|1&card=0\|1` | 匯出 Markdown 壓縮檔（`video`、`course`、`all=1` 三選一）。Export Markdown zip (specify exactly one of `video`, `course`, or `all=1`). |
+| `GET /api/notes/export.html?video=\|course=\|all=1&subs=0\|1&card=0\|1` | 匯出可列印單檔 HTML（`video`、`course`、`all=1` 三選一）。Export printable single-file HTML (specify exactly one of `video`, `course`, or `all=1`). |
 | `GET /api/cards/{vid}` | 取得影片的學習卡、版本號、答案與批改。Get a video's learning card, version, answers, and grades. |
 | `PUT /api/cards/{vid}/answers/{prompt}` | 儲存單一作答區的答案（`answer_at` 較新才寫入）。Save one prompt's answer (writes only when `answer_at` is newer). |
 
