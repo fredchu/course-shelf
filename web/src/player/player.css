@@ -16,7 +16,7 @@
 kbd {
   display: inline-block; min-width: 1.6em; padding: 1px 5px; text-align: center;
   font: 700 12px/1.5 var(--num); border: 1px solid var(--line); border-bottom-width: 2px;
-  border-radius: 3px; background: #fff;
+  border-radius: 3px; background: var(--raised);
 }
 
 .watch .stage { position: relative; width: 100%; background: #1C1D1F; border-radius: var(--radius); overflow: hidden; }
@@ -27,7 +27,7 @@ kbd {
 .watch .stage.is-fs { position: fixed; inset: 0; z-index: 1000; border-radius: 0; width: 100%; height: 100dvh; display: grid; align-items: center; }
 .watch .stage.is-fs .vjs-skin { height: 100dvh; aspect-ratio: auto; }
 .player-flash, .player-error { position: absolute; z-index: 5; padding: 8px 12px; border-radius: var(--radius); pointer-events: none; }
-.player-flash { top: 16px; left: 16px; font: 700 20px var(--num); background: var(--manila); color: var(--manila-ink); }
+.player-flash { top: 16px; left: 16px; font: 700 20px var(--num); background: var(--manila-lit); color: var(--manila-lit-ink); }
 .player-error { top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: 90%; background: var(--paper); color: var(--warn); font-weight: 700; }
 /* 左上角：右上角已經有字幕和設定鍵 */
 .player-exit { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); z-index: 50;
@@ -157,13 +157,13 @@ kbd {
 html:not(.theater) .watch .stage:not(.is-fs):not(:fullscreen):not(:has(:fullscreen)) .bookmark-button { display: none; }
 .watch-stage .bookmark-persistent { display: flex; width: 100%; margin-top: 12px; background: var(--paper); }
 html.theater .watch-stage .bookmark-persistent { display: none; }
-.player-flash-undo { pointer-events: auto; min-height: 44px; margin-left: 12px; padding: 0 12px; border: 1.5px solid var(--manila-ink); border-radius: var(--radius); background: var(--paper); color: var(--manila-ink); font: 700 16px var(--sans); cursor: pointer; }
+.player-flash-undo { pointer-events: auto; min-height: 44px; margin-left: 12px; padding: 0 12px; border: 1.5px solid var(--manila-lit-ink); border-radius: var(--radius); background: transparent; color: var(--manila-lit-ink); font: 700 16px var(--sans); cursor: pointer; }
 .watch-panels { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .watch-panel { min-width: 0; }
 .watch-panel:not(.is-active) { display: none; }
 .watch-tabs { display: flex; flex: none; border-bottom: 1.5px solid var(--manila-ink); }
 .watch-tabs button { flex: 1; min-height: 44px; padding: 8px; border: 0; background: transparent; color: var(--ink); font: 600 15px var(--sans); cursor: pointer; }
-.watch-tabs button[aria-selected='true'] { background: var(--manila); box-shadow: inset 0 -3px var(--green); }
+.watch-tabs button[aria-selected='true'] { background: var(--manila); box-shadow: inset 0 -3px var(--tab-mark); }
 @media (max-width: 900px), (pointer: coarse) {
   .watch .vjs-skin .bookmark-button { grid-area: 3 / 4; min-width: 44px; min-height: 44px; }
   .watch-stage .bookmark-persistent { width: calc(100% - 32px); margin: 12px 16px 0; }

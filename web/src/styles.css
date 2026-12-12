@@ -15,6 +15,16 @@
   --violet: #46308A; /* 印在牛皮紙黃上也要達到 4.5:1 */
   --violet-on-dark: #8E78D6; /* 同一個紫，放在深色影片框上要調亮才看得到 */
   --warn: #6E1F14; /* 黃底上的「無字幕」也要 4.5:1 */
+  /* 亮牛皮紙黃：書架欄上的名字、目前分頁、播放鈕等小記號。深色模式下卡片變暗，這幾處仍維持亮黃 */
+  --manila-lit: #E3BF5E;
+  --manila-lit-ink: #3D2F0C;
+  --raised: #FFFFFF; /* 卡片滑過時浮起來的底 */
+  --wash: rgba(27, 27, 27, 0.06); /* 透明按鈕滑過時的淡底 */
+  --track: rgba(27, 27, 27, 0.12); /* 進度條沒走到的部分 */
+  --shade: rgba(27, 27, 27, 0.18);
+  --scrim: rgba(27, 27, 27, 0.45);
+  --on-violet: #FFFFFF;
+  --tab-mark: var(--green); /* 選中的分頁、按下的按鈕的記號色 */
   --serif: 'Noto Serif TC', 'Songti TC', serif;
   --sans: 'Noto Sans TC', -apple-system, 'PingFang TC', sans-serif;
   --num: 'Courier Prime', ui-monospace, monospace;
@@ -22,6 +32,33 @@
   --gap: 24px;
   --radius: 6px;
   color-scheme: light;
+}
+/* 深色模式：夜裡桌燈下的借書卡。底是溫暖的近黑，卡片換成深牛皮紙色，墨水換成帶黃的米色，日期章紫調亮。
+   書架欄的深綠不變（也是手機狀態列的顏色），亮黃只留給小記號 */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --manila: #2E2719;
+    --manila-deep: #3D3320;
+    --manila-ink: #E2CB8C;
+    --manila-line: rgba(226, 203, 140, 0.22);
+    --ground: #15130F;
+    --paper: #1E1B16;
+    --raised: #26221B;
+    --ink: #ECE5D6;
+    --ink-soft: #ABA290;
+    --line: rgba(236, 229, 214, 0.16);
+    --violet: #AE9CF0;
+    --violet-on-dark: #AE9CF0;
+    --warn: #F09A86;
+    --wash: rgba(236, 229, 214, 0.07);
+    --track: rgba(236, 229, 214, 0.14);
+    --shade: rgba(0, 0, 0, 0.5);
+    --scrim: rgba(0, 0, 0, 0.6);
+    --on-violet: #15130F;
+    --tab-mark: var(--manila-lit); /* 深綠疊在深棕卡上看不見，改亮黃 */
+    color-scheme: dark;
+  }
+  html { scrollbar-color: rgba(214, 228, 220, 0.3) transparent; }
 }
 
 * { box-sizing: border-box; }
@@ -43,7 +80,7 @@ body {
   font: 400 15px/1.6 var(--sans);
   font-feature-settings: 'palt' 0;
 }
-::selection { background: var(--violet); color: #fff; }
+::selection { background: var(--violet); color: var(--on-violet); }
 a { color: inherit; text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 :focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; border-radius: 3px; }
@@ -65,9 +102,10 @@ table { border-collapse: collapse; width: 100%; }
   display: flex; flex-direction: column; gap: 28px;
   scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
 }
-.mark { display: inline-flex; align-items: center; gap: 12px; font: 900 34px/1 var(--serif); color: var(--manila); letter-spacing: 0.04em; }
+.mark { display: inline-flex; align-items: center; gap: 12px; font: 900 34px/1 var(--serif); color: var(--manila-lit); letter-spacing: 0.04em; }
 .mark img { flex: none; width: 48px; height: 48px; border-radius: 10px; }
 .mark:hover { text-decoration: none; }
+.mark-text { white-space: nowrap; }
 .rail-nav { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .rail-nav a {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -75,12 +113,12 @@ table { border-collapse: collapse; width: 100%; }
   font-weight: 700; font-size: 16px;
 }
 .rail-nav a:hover { background: var(--green-deep); text-decoration: none; }
-.rail-nav a[aria-current='page'] { background: var(--manila); color: var(--manila-ink); }
+.rail-nav a[aria-current='page'] { background: var(--manila-lit); color: var(--manila-lit-ink); }
 .rail-meta { font: 400 12px var(--num); color: var(--green-ink); }
 .rail-label { display: inline-flex; align-items: center; gap: 10px; align-self: center; }
 .rail-icon { display: inline-flex; }
 .rail-icon svg { width: 18px; height: 18px; }
-.rail-nav a[aria-current='page'] .rail-meta { color: var(--manila-ink); }
+.rail-nav a[aria-current='page'] .rail-meta { color: var(--manila-lit-ink); }
 .rail-courses h2 { font: 500 13px var(--sans); color: var(--green-ink); margin: 0 0 8px 12px; }
 .rail-courses ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .rail-courses a {
@@ -120,7 +158,7 @@ table { border-collapse: collapse; width: 100%; }
 .btn-primary { background: var(--green); color: #fff; }
 .btn-primary:hover { background: var(--green-deep); }
 .btn-ghost { background: transparent; border-color: currentColor; }
-.btn-ghost:hover { background: rgba(27, 27, 27, 0.06); }
+.btn-ghost:hover { background: var(--wash); }
 .btn[disabled] { cursor: progress; opacity: 0.75; }
 .btn.is-saved { border-style: dashed; cursor: default; }
 .btn-icon { min-height: 40px; width: 40px; padding: 0; background: transparent; border-color: var(--line); }
@@ -166,7 +204,7 @@ table { border-collapse: collapse; width: 100%; }
   to { transform: rotate(var(--tilt)) scale(1); opacity: 1; filter: none; }
 }
 
-.meter { display: block; height: 4px; background: rgba(27, 27, 27, 0.12); border-radius: 2px; overflow: hidden; }
+.meter { display: block; height: 4px; background: var(--track); border-radius: 2px; overflow: hidden; }
 .meter > span { display: block; height: 100%; background: var(--violet); }
 
 /* ---------- 接著看：畫面＋借書卡 ---------- */
@@ -177,13 +215,13 @@ table { border-collapse: collapse; width: 100%; }
   background: #1C1D1F; color: #fff; border-radius: var(--radius); overflow: hidden;
 }
 .resume-frame:hover { text-decoration: none; }
-.frame-audio { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; color: var(--manila); opacity: 0.55; }
+.frame-audio { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; color: var(--manila-lit); opacity: 0.55; }
 .resume-frame img { display: block; width: 100%; height: 100%; min-height: 0; aspect-ratio: 16 / 9; object-fit: cover; }
 .frame-caption { display: grid; gap: 12px; padding: 16px 20px 18px; }
 .frame-title { font: 900 clamp(22px, 2vw, 30px)/1.25 var(--serif); }
 .frame-play {
   position: absolute; top: 16px; right: 16px; width: 56px; height: 56px; border-radius: 50%;
-  display: grid; place-items: center; background: var(--manila); color: var(--manila-ink);
+  display: grid; place-items: center; background: var(--manila-lit); color: var(--manila-lit-ink);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -229,7 +267,7 @@ table { border-collapse: collapse; width: 100%; }
   background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius);
   transition: border-color 120ms ease-out, background-color 120ms ease-out;
 }
-.half:hover { text-decoration: none; border-color: var(--green); background: #fff; }
+.half:hover { text-decoration: none; border-color: var(--tab-mark); background: var(--raised); }
 .half-top { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-soft); min-width: 0; }
 .half-course { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .half-title { font-weight: 700; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -296,6 +334,8 @@ table { border-collapse: collapse; width: 100%; }
   }
   .mark { font-size: 24px; gap: 8px; }
   .mark img { width: 34px; height: 34px; border-radius: 8px; }
+  /* 英文分頁名比較長，五顆放不下：只留書本圖示，讓出「課架」兩字的位置 */
+  :root:lang(en) .mark-text { display: none; }
   /* 手機頂端列：圖示在上、一行小字在下，五顆都放得下 */
   .rail-nav { display: flex; gap: 2px; margin-left: auto; }
   .rail-nav a { min-width: 44px; height: 52px; padding: 0 4px; justify-content: center; align-items: center; }
@@ -348,7 +388,7 @@ table { border-collapse: collapse; width: 100%; }
   width: min(440px, calc(100% - 16px));
   display: flex; background: var(--manila); color: var(--manila-ink);
   border: 1px solid var(--manila-deep); border-radius: var(--radius);
-  box-shadow: 0 6px 20px rgba(27, 27, 27, 0.18);
+  box-shadow: 0 6px 20px var(--shade);
 }
 .update-banner button { min-height: 44px; padding: 8px 14px; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 .update-action { flex: 1; text-align: left; font-weight: 600; }
@@ -375,7 +415,7 @@ table { border-collapse: collapse; width: 100%; }
 }
 .parts button:hover { background: var(--manila-deep); }
 .parts button:hover .part-title { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-.parts li.is-now { background: var(--manila-deep); box-shadow: inset 3px 0 0 var(--green); }
+.parts li.is-now { background: var(--manila-deep); }
 .parts li.is-now .part-title { font-weight: 700; }
 .part-time { flex: none; min-width: 4.2em; color: var(--manila-ink); font-weight: 700; }
 .parts-more { display: block; width: 100%; min-height: 44px; margin-top: 4px; border: 0; background: none; font: 600 14px var(--sans); color: var(--manila-ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -399,7 +439,7 @@ a.section-meta { color: var(--ink-soft); text-decoration: underline; text-underl
 .seg { display: inline-flex; border: 1.5px solid var(--ink); border-radius: var(--radius); overflow: hidden; align-self: start; justify-self: start; width: max-content; }
 .seg button { min-height: 40px; padding: 0 16px; border: 0; background: transparent; font: 600 14px var(--sans); color: var(--ink); cursor: pointer; }
 .seg button + button { border-left: 1.5px solid var(--ink); }
-.seg button[aria-pressed='true'] { background: var(--manila); color: var(--manila-ink); }
+.seg button[aria-pressed='true'] { background: var(--manila-lit); color: var(--manila-lit-ink); }
 .fav-group { display: grid; gap: 12px; }
 .fav-group-head { display: flex; align-items: baseline; justify-content: space-between; font-size: 17px; margin: 0; }
 
@@ -420,7 +460,7 @@ a.section-meta { color: var(--ink-soft); text-decoration: underline; text-underl
 .note-shot { display: block; width: 100%; height: auto; border-radius: var(--radius); }
 .note-actions, .note-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 13px; }
 .note-actions button { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--manila-line); }
-.note-actions button[aria-pressed='true'] { text-decoration: none; box-shadow: inset 0 0 0 2px var(--green); background: var(--manila-deep); font-weight: 700; }
+.note-actions button[aria-pressed='true'] { text-decoration: none; box-shadow: inset 0 0 0 2px var(--tab-mark); background: var(--manila-deep); font-weight: 700; }
 .notes-panel .note-delete, .notes-warning { color: var(--warn); }
 .notes-empty { margin: 12px 0; font-size: 14px; }
 
@@ -483,13 +523,13 @@ a.section-meta { color: var(--ink-soft); text-decoration: underline; text-underl
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; margin: -8px 0 -8px -8px;
   font-weight: 700; border-radius: var(--radius);
 }
-.notes-item a.note-time:hover { background: rgba(27, 27, 27, 0.06); }
+.notes-item a.note-time:hover { background: var(--wash); }
 .notes-item .note-part { font-size: 14px; color: var(--ink-soft); overflow-wrap: anywhere; }
 .notes-item .note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .notes-item .note-body.is-empty { color: var(--ink-soft); }
 .notes-item .note-shot { max-width: 360px; border: 1px solid var(--line); }
 .notes-item .note-actions button { min-height: 44px; padding: 8px 10px; border: 0; border-radius: var(--radius); background: transparent; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.notes-item .note-actions button:hover { background: rgba(27, 27, 27, 0.06); }
+.notes-item .note-actions button:hover { background: var(--wash); }
 .notes-item .note-delete { color: var(--warn); }
 
 .export-dialog {
@@ -497,7 +537,7 @@ a.section-meta { color: var(--ink-soft); text-decoration: underline; text-underl
   border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--paper); color: var(--ink);
 }
-.export-dialog::backdrop { background: rgba(27, 27, 27, 0.45); }
+.export-dialog::backdrop { background: var(--scrim); }
 .export-dialog-body { padding: 20px 24px; display: grid; gap: 16px; }
 .export-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .export-dialog-head h2 { font: 700 19px/1.3 var(--sans); }

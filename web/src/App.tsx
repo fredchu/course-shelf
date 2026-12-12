@@ -65,7 +65,7 @@ export function App() {
   return (
     <div className={`shell is-${route.page}`}>
       <nav className="rail" aria-label={messages.mainMenu}>
-        <a className="mark" href={href.home()} onClick={onLink}><img src="/logo-96.png" alt="" width="48" height="48" />課架</a>
+        <a className="mark" href={href.home()} onClick={onLink} aria-label="課架"><img src="/logo-96.png" alt="" width="48" height="48" /><span className="mark-text">課架</span></a>
         <ul className="rail-nav">
           <li><a href={href.home()} onClick={onLink} aria-current={route.page === 'home' ? 'page' : undefined}><RailLabel icon={<CirclePlay />}>{messages.navResume}</RailLabel></a></li>
           <li>
