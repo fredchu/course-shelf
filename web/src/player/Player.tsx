@@ -237,7 +237,7 @@ function useChapters(parts: VideoDetail['parts']) {
   return url
 }
 
-// 暫停時在進度條目前位置上方標出所在段落（手機沒有滑過預覽，暫停時也看得到自己停在哪一段）
+// 工具列出現時（播放或暫停都算），在進度條目前位置上方標出所在段落：劇院、全螢幕、手機都沒有段落欄可看
 function PausedPart({ video, parts, bar }: { video: React.RefObject<HTMLVideoElement | null>; parts: { start: number; title: string }[]; bar: HTMLElement }) {
   const [at, setAt] = useState<{ index: number; ratio: number } | null>(null)
   const label = useRef<HTMLDivElement>(null)
@@ -245,7 +245,7 @@ function PausedPart({ video, parts, bar }: { video: React.RefObject<HTMLVideoEle
     const v = video.current
     if (!v) return
     const update = () => {
-      if (!v.paused || !(v.currentTime > 0) || !Number.isFinite(v.duration) || v.duration <= 0) { setAt(null); return }
+      if (!(v.currentTime > 0) || !Number.isFinite(v.duration) || v.duration <= 0) { setAt(null); return }
       let index = 0
       while (index + 1 < parts.length && parts[index + 1].start <= v.currentTime + 0.5) index++
       setAt({ index, ratio: Math.min(1, v.currentTime / v.duration) })

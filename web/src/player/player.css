@@ -134,7 +134,7 @@ kbd {
 .vjs-skin .media-time-slider-preview-content { width: max-content; }
 .vjs-skin .media-time-slider-chapter-title { white-space: normal; overflow: visible; text-overflow: clip; text-align: center; overflow-wrap: anywhere; }
 
-/* 暫停時進度條上方的段落標籤。滑過或拖動進度條時讓給原本的預覽；控制列收起時一起收 */
+/* 進度條上方的段落標籤，跟著工具列出現、收起。滑過或拖動進度條時讓給原本的預覽 */
 .vjs-skin .paused-part { position: absolute; bottom: calc(100% + 6px); translate: -50% 0; z-index: 2; pointer-events: none;
   max-width: min(360px, 80%); width: max-content; padding: 4px 10px; border-radius: 6px;
   background: rgba(0, 0, 0, 0.72); color: #fff; font: 600 13px/1.4 var(--sans); text-align: center; overflow-wrap: anywhere;
