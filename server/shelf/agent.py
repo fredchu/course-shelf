@@ -1,0 +1,95 @@
+"""給 AI 助手的唯讀介面：看到哪、前後字幕、整堂字幕、單支影片資訊。只讀不寫。"""
+from datetime import datetime
+import time
+
+from fastapi import HTTPException, Query
+from fastapi.responses import PlainTextResponse
+
+from .transcript import clock, merge_lines, parse_vtt, part_at, part_ranges
+
+BEFORE, AFTER = 180, 60
+HELP = ('/api/agent/text/<id>?part=<n> 取整支或某段字幕；/api/agent/video/<id> 取段落與上下堂；'
+        '/api/agent/search?q=<字詞> 找影片；/api/agent/course?c=<課程 id 或名稱> 列整門課')
+
+
+def _hms(text):
+    try:
+        h, m, s = (int(x) for x in text.split(':'))
+        return h * 3600 + m * 60 + s
+    except (AttributeError, ValueError):
+        return None
+
+
+def add_agent_routes(app, *, video_out, require_video, require_course, load_progress, read_parts) -> None:
+    def summary(catalog, video, progress):
+        out = video_out(catalog, video, progress)
+        at = out['watched_at']
+        length = out['length'] if out['length'] > 0 else _hms(video.duration_hint)
+        return dict(
+            id=out['id'], title=out['title'], course=out['course'], course_title=out['course_title'],
+            chapter=out['chapter'], length=length, position=out['position'], clock=clock(out['position']),
+            done=out['done'],
+            watched_at=datetime.fromtimestamp(at).astimezone().isoformat(timespec='seconds') if at else None,
+            ago_sec=int(time.time() - at) if at else None,
+            has_sub=out['has_sub'], has_handout=out['has_handout'], parts_count=len(read_parts(video)),
+        )
+
+    def cues_of(video):
+        if video.sub is None or not video.sub.is_file():
+            return None
+        return parse_vtt(video.sub.read_text(encoding='utf-8', errors='replace'))
+
+    @app.get('/api/agent/now')
+    def now(recent: int = Query(5, ge=1, le=20)):
+        catalog, progress = app.state.catalog, load_progress()
+        watched = sorted((p for vid, p in progress.items() if vid in catalog.videos and p.get('watched_at')),
+                         key=lambda p: p['watched_at'], reverse=True)
+        items = [summary(catalog, catalog.videos[p['id']], progress) for p in watched[:recent]]
+        context, note, current = '', None, None
+        if items:
+            video = catalog.videos[items[0]['id']]
+            current = dict(items[0])
+            ranges = part_ranges(read_parts(video), current['length'])
+            index = part_at(ranges, current['position'])
+            current['part'] = ranges[index] if index is not None else None
+            cues = cues_of(video)
+            if cues is None:
+                note = 'no_sub'
+            else:
+                position = current['position']
+                context = '\n'.join(merge_lines(cues, max(0, position - BEFORE), position + AFTER))
+        return dict(current=current, context=context, context_note=note, recent=items, help=HELP)
+
+    @app.get('/api/agent/text/{vid}')
+    def text(vid: str, part: int | None = Query(None, ge=0)):
+        video = require_video(app.state.catalog, vid)
+        cues = cues_of(video)
+        if cues is None:
+            raise HTTPException(404, 'This video has no subtitles')
+        ranges = part_ranges(read_parts(video), None)
+        if part is not None and part >= len(ranges):
+            raise HTTPException(404, 'Part not found')
+        if not ranges:
+            return PlainTextResponse('\n'.join(merge_lines(cues)))
+        out = []
+        for r in ranges if part is None else [ranges[part]]:
+            out.append(f"## {r['number']}. {r['title']}（{clock(r['start'])}）")
+            out.extend(merge_lines(cues, r['start'], r['end']))
+            out.append('')
+        if part is None and ranges[0]['start'] > 0:
+            out = merge_lines(cues, 0, ranges[0]['start']) + [''] + out
+        return PlainTextResponse('\n'.join(out).rstrip() + '\n')
+
+    @app.get('/api/agent/video/{vid}')
+    def video_detail(vid: str):
+        catalog, progress = app.state.catalog, load_progress()
+        video = require_video(catalog, vid)
+        out = summary(catalog, video, progress)
+        course = require_course(catalog, video.course)
+        ids = [i for _, chapter_ids in course.chapters for i in chapter_ids]
+        index = ids.index(vid)
+        prev = dict(id=ids[index - 1], title=catalog.videos[ids[index - 1]].title) if index else None
+        following = ids[index + 1] if index + 1 < len(ids) else None
+        return dict(out, parts=part_ranges(read_parts(video), out['length']),
+                    stamps=progress.get(vid, {}).get('stamps', []),
+                    prev=prev, next=dict(id=following, title=catalog.videos[following].title) if following else None)
