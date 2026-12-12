@@ -28,6 +28,8 @@ A self-hosted shelf for the course and lecture videos you already own: pick up w
   **Chapters** — drop a `parts.json` next to a video for clickable sections.
 - **繁體中文與英文介面**：跟著瀏覽器語言，也可以在選單切換。加語言只要多一個字典檔，見 [docs/i18n.md](docs/i18n.md)。
   **Traditional Chinese and English UI** — follows the browser language, switchable from a menu. Adding a language takes one dictionary file; see [docs/i18n.md](docs/i18n.md).
+- **深色模式**：跟著系統的淺色／深色設定，也可以在語言旁的「外觀」選單固定成淺色或深色。
+  **Dark mode** — follows the system setting, or pick Light or Dark from the Appearance menu next to the language menu.
 - **給 AI 助手**：唯讀介面加一個技能（`skills/course-shelf`），讓 AI 助手看得到你看到哪、在哪個段落、前後講了什麼，也能拿整堂字幕整理重點。見下方〈給 AI 助手〉。
   **For AI agents** — a read-only API and an agent skill (`skills/course-shelf`) so your assistant can see where you stopped, which part you are in, what was just said, and fetch a whole lesson's subtitles to summarise it.
 - **收藏、新上架、倍速快捷鍵、每門課記住慣用速度。**
