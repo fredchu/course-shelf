@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from .agent import add_agent_routes
 from .catalog import Catalog, load_settings, scan
+from .notes import add_note_routes
 from .store import Store
 
 
@@ -83,6 +84,8 @@ def create_app() -> FastAPI:
         app.state.store = Store(state)
         app.state.catalog = app.state.store.load_catalog()
         try:
+            for note_id in app.state.store.purge_deleted(int(time.time() * 1000) - 30 * 86400 * 1000):
+                (state / 'shots' / f'{note_id}.jpg').unlink(missing_ok=True)
             await asyncio.to_thread(rescan)
             stop = asyncio.Event()
             task = asyncio.create_task(background_rescan(stop))
@@ -192,7 +195,8 @@ def create_app() -> FastAPI:
         # 上一堂／下一堂的標題、長度、日期章一起附上，播放頁不必再抓整門課
         neighbor = lambda nid: video_out(catalog, catalog.videos[nid], progress) if nid else None
         return dict(video_out(catalog, video, progress), prev=prev, next=following,
-                    prev_video=neighbor(prev), next_video=neighbor(following), parts=read_parts(video))
+                    prev_video=neighbor(prev), next_video=neighbor(following), parts=read_parts(video),
+                    has_card=app.state.store.card(vid) is not None)
 
     def read_parts(video):
         """影片裡的段落（點時間跳轉用）：課架影片在資料夾的 parts.json，sat 課在 段落/<堂號>.json。
@@ -283,6 +287,7 @@ def create_app() -> FastAPI:
         headers = {'Cache-Control': 'public, max-age=3600'} if asset == 'sub.vtt' else None
         return FileResponse(path, media_type=mime, headers=headers)
 
+    add_note_routes(app, require_video=require_video, read_parts=read_parts, state=state)
     add_agent_routes(app, video_out=video_out, require_video=require_video, require_course=require_course,
                      load_progress=load_progress, read_parts=read_parts)
 

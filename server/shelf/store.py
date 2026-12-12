@@ -27,6 +27,122 @@ class Store:
             CREATE TABLE IF NOT EXISTS favorites (id TEXT PRIMARY KEY, at REAL NOT NULL);
         ''')
         self._conn.commit()
+        self.migrate()
+
+    def migrate(self):
+        """Apply missing schema versions atomically, preserving existing state."""
+        with self._lock, self._conn:
+            self._conn.execute('BEGIN IMMEDIATE')
+            if self._conn.execute('PRAGMA user_version').fetchone()[0] < 1:
+                self._conn.execute('''
+                    CREATE TABLE notes (
+                        id TEXT PRIMARY KEY, video TEXT NOT NULL, course TEXT NOT NULL,
+                        scope TEXT NOT NULL, at REAL NOT NULL, part_title TEXT NOT NULL,
+                        text TEXT NOT NULL, shot TEXT NOT NULL DEFAULT 'none',
+                        shot_error TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
+                        video_title TEXT NOT NULL, course_title TEXT NOT NULL)
+                ''')
+                self._conn.execute('''
+                    CREATE TABLE cards (
+                        video TEXT PRIMARY KEY, title TEXT NOT NULL, data TEXT NOT NULL,
+                        version INTEGER NOT NULL, imported_at INTEGER NOT NULL)
+                ''')
+                self._conn.execute('''
+                    CREATE TABLE card_answers (
+                        video TEXT NOT NULL, prompt TEXT NOT NULL,
+                        answer TEXT NOT NULL DEFAULT '', answer_at INTEGER NOT NULL DEFAULT 0,
+                        grade TEXT NOT NULL DEFAULT '', grade_at INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY (video, prompt))
+                ''')
+                self._conn.execute('PRAGMA user_version = 1')
+
+    @staticmethod
+    def _note_dict(row):
+        if row is None:
+            return None
+        result = dict(row)
+        result['deleted'] = bool(result['deleted'])
+        return result
+
+    def put_note(self, note: dict) -> tuple[bool, dict]:
+        # Screenshot metadata is server-owned and never overwritten by a client update.
+        fields = ('id', 'video', 'course', 'scope', 'at', 'part_title', 'text',
+                  'created_at', 'updated_at', 'deleted', 'video_title', 'course_title')
+        assignments = ', '.join(f'{name}=excluded.{name}' for name in fields if name != 'id')
+        with self._lock, self._conn:
+            cursor = self._conn.execute(f'''
+                INSERT INTO notes ({', '.join(fields)}) VALUES ({', '.join('?' for _ in fields)})
+                ON CONFLICT(id) DO UPDATE SET {assignments}
+                WHERE excluded.updated_at > notes.updated_at
+            ''', tuple(note[name] for name in fields))
+            row = self._conn.execute('SELECT * FROM notes WHERE id=?', (note['id'],)).fetchone()
+            return cursor.rowcount == 1, self._note_dict(row)
+
+    def notes(self, video: str | None, course: str | None, limit: int) -> list[dict]:
+        clauses, params = ['deleted=0'], []
+        for field, value in (('video', video), ('course', course)):
+            if value is not None:
+                clauses.append(f'{field}=?')
+                params.append(value)
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT * FROM notes WHERE {' AND '.join(clauses)} ORDER BY created_at DESC LIMIT ?",
+                (*params, limit)).fetchall()
+            return [self._note_dict(row) for row in rows]
+
+    def note(self, id) -> dict | None:
+        with self._lock:
+            return self._note_dict(self._conn.execute('SELECT * FROM notes WHERE id=?', (id,)).fetchone())
+
+    def set_shot(self, id, shot, error):
+        with self._lock, self._conn:
+            self._conn.execute('UPDATE notes SET shot=?, shot_error=? WHERE id=?', (shot, error, id))
+
+    def purge_deleted(self, before_ms: int) -> list[str]:
+        with self._lock, self._conn:
+            ids = [row['id'] for row in self._conn.execute(
+                'SELECT id FROM notes WHERE deleted=1 AND updated_at < ?', (before_ms,))]
+            self._conn.execute('DELETE FROM notes WHERE deleted=1 AND updated_at < ?', (before_ms,))
+            return ids
+
+    def card(self, video) -> dict | None:
+        with self._lock:
+            row = self._conn.execute('SELECT * FROM cards WHERE video=?', (video,)).fetchone()
+            return dict(row) if row is not None else None
+
+    def put_card(self, video, title, data_json) -> int:
+        with self._lock, self._conn:
+            self._conn.execute('''
+                INSERT INTO cards(video, title, data, version, imported_at) VALUES (?, ?, ?, 1, ?)
+                ON CONFLICT(video) DO UPDATE SET title=excluded.title, data=excluded.data,
+                    version=cards.version+1, imported_at=excluded.imported_at
+            ''', (video, title, data_json, int(time.time() * 1000)))
+            return self._conn.execute('SELECT version FROM cards WHERE video=?', (video,)).fetchone()[0]
+
+    def answers(self, video) -> dict:
+        with self._lock:
+            rows = self._conn.execute(
+                'SELECT prompt, answer, answer_at, grade, grade_at FROM card_answers WHERE video=?',
+                (video,)).fetchall()
+            return {row['prompt']: {key: row[key] for key in ('answer', 'answer_at', 'grade', 'grade_at')}
+                    for row in rows}
+
+    def put_answer(self, video, prompt, answer, at_ms) -> bool:
+        with self._lock, self._conn:
+            cursor = self._conn.execute('''
+                INSERT INTO card_answers(video, prompt, answer, answer_at) VALUES (?, ?, ?, ?)
+                ON CONFLICT(video, prompt) DO UPDATE SET answer=excluded.answer, answer_at=excluded.answer_at
+                WHERE excluded.answer_at > card_answers.answer_at
+            ''', (video, prompt, answer, at_ms))
+            return cursor.rowcount == 1
+
+    def put_grade(self, video, prompt, grade, at_ms):
+        with self._lock, self._conn:
+            self._conn.execute('''
+                INSERT INTO card_answers(video, prompt, grade, grade_at) VALUES (?, ?, ?, ?)
+                ON CONFLICT(video, prompt) DO UPDATE SET grade=excluded.grade, grade_at=excluded.grade_at
+            ''', (video, prompt, grade, at_ms))
 
     def close(self):
         with self._lock:
