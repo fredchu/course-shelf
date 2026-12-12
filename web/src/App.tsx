@@ -14,6 +14,7 @@ import { UpdateBanner } from './UpdateBanner'
 import { LoadFailed } from './LoadFailed'
 import { useT, t } from './i18n'
 import { LanguagePicker } from './components/LanguagePicker'
+import { ThemePicker } from './components/ThemePicker'
 
 // 播放頁連同播放器整包延後載入，首頁不必先下載播放器
 // 載入失敗（換版後舊分頁）就重整一次拿新版；React 會把這種失敗當畫面錯誤，不會走到 main.tsx 的監聽
@@ -93,7 +94,7 @@ export function App() {
             </ul>
           </div>
         )}
-        <LanguagePicker className="language-rail" />
+        <div className="prefs language-rail"><LanguagePicker /><ThemePicker /></div>
       </nav>
       <main className="main">
         {route.page === 'home' && <Home data={home} fresh={fresh} error={error} saved={saved}

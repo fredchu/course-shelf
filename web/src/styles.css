@@ -3,69 +3,48 @@
   --green: #1F5B4A;
   --green-deep: #174536;
   --green-ink: #D6E4DC;
-  --manila: #E3BF5E;
-  --manila-deep: #CFA746;
-  --manila-ink: #3D2F0C;
-  --manila-line: rgba(61, 47, 12, 0.28);
-  --ground: #F4F1EA;
-  --paper: #FBF9F4;
-  --ink: #1B1B1B;
-  --ink-soft: #57524A;
-  --line: rgba(27, 27, 27, 0.16);
-  --violet: #46308A; /* 印在牛皮紙黃上也要達到 4.5:1 */
-  --violet-on-dark: #8E78D6; /* 同一個紫，放在深色影片框上要調亮才看得到 */
-  --warn: #6E1F14; /* 黃底上的「無字幕」也要 4.5:1 */
+  /* 每個顏色寫成 light-dark(淺色, 深色)：跟著 color-scheme 取值。
+     深色是「夜裡桌燈下的借書卡」：底是溫暖的近黑，卡片換深牛皮紙色，墨水換帶黃的米色，日期章紫調亮。
+     書架欄的深綠兩邊一樣（也是手機狀態列的顏色），亮黃只留給小記號 */
+  --manila: light-dark(#E3BF5E, #2E2719);
+  --manila-deep: light-dark(#CFA746, #3D3320);
+  --manila-ink: light-dark(#3D2F0C, #E2CB8C);
+  --manila-line: light-dark(rgba(61, 47, 12, 0.28), rgba(226, 203, 140, 0.22));
+  --ground: light-dark(#F4F1EA, #15130F);
+  --paper: light-dark(#FBF9F4, #1E1B16);
+  --ink: light-dark(#1B1B1B, #ECE5D6);
+  --ink-soft: light-dark(#57524A, #ABA290);
+  --line: light-dark(rgba(27, 27, 27, 0.16), rgba(236, 229, 214, 0.16));
+  --violet: light-dark(#46308A, #AE9CF0); /* 印在牛皮紙黃（或深牛皮紙）上也要達到 4.5:1 */
+  --violet-on-dark: light-dark(#8E78D6, #AE9CF0); /* 同一個紫，放在深色影片框上要調亮才看得到 */
+  --warn: light-dark(#6E1F14, #F09A86); /* 黃底上的「無字幕」也要 4.5:1 */
   /* 亮牛皮紙黃：書架欄上的名字、目前分頁、播放鈕等小記號。深色模式下卡片變暗，這幾處仍維持亮黃 */
   --manila-lit: #E3BF5E;
   --manila-lit-ink: #3D2F0C;
-  --raised: #FFFFFF; /* 卡片滑過時浮起來的底 */
-  --wash: rgba(27, 27, 27, 0.06); /* 透明按鈕滑過時的淡底 */
-  --track: rgba(27, 27, 27, 0.12); /* 進度條沒走到的部分 */
-  --shade: rgba(27, 27, 27, 0.18);
-  --scrim: rgba(27, 27, 27, 0.45);
-  --on-violet: #FFFFFF;
-  --tab-mark: var(--green); /* 選中的分頁、按下的按鈕的記號色 */
+  --raised: light-dark(#FFFFFF, #26221B); /* 卡片滑過時浮起來的底 */
+  --wash: light-dark(rgba(27, 27, 27, 0.06), rgba(236, 229, 214, 0.07)); /* 透明按鈕滑過時的淡底 */
+  --track: light-dark(rgba(27, 27, 27, 0.12), rgba(236, 229, 214, 0.14)); /* 進度條沒走到的部分 */
+  --shade: light-dark(rgba(27, 27, 27, 0.18), rgba(0, 0, 0, 0.5));
+  --scrim: light-dark(rgba(27, 27, 27, 0.45), rgba(0, 0, 0, 0.6));
+  --on-violet: light-dark(#FFFFFF, #15130F);
+  /* 選中的分頁、按下的按鈕的記號色：深綠疊在深棕卡上看不見，深色改亮黃 */
+  --tab-mark: light-dark(var(--green), var(--manila-lit));
   --serif: 'Noto Serif TC', 'Songti TC', serif;
   --sans: 'Noto Sans TC', -apple-system, 'PingFang TC', sans-serif;
   --num: 'Courier Prime', ui-monospace, monospace;
   --rail: 240px;
   --gap: 24px;
   --radius: 6px;
-  color-scheme: light;
+  color-scheme: light dark; /* 預設跟著系統；外觀選單選了淺色或深色就固定（見 theme.ts） */
 }
-/* 深色模式：夜裡桌燈下的借書卡。底是溫暖的近黑，卡片換成深牛皮紙色，墨水換成帶黃的米色，日期章紫調亮。
-   書架欄的深綠不變（也是手機狀態列的顏色），亮黃只留給小記號 */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --manila: #2E2719;
-    --manila-deep: #3D3320;
-    --manila-ink: #E2CB8C;
-    --manila-line: rgba(226, 203, 140, 0.22);
-    --ground: #15130F;
-    --paper: #1E1B16;
-    --raised: #26221B;
-    --ink: #ECE5D6;
-    --ink-soft: #ABA290;
-    --line: rgba(236, 229, 214, 0.16);
-    --violet: #AE9CF0;
-    --violet-on-dark: #AE9CF0;
-    --warn: #F09A86;
-    --wash: rgba(236, 229, 214, 0.07);
-    --track: rgba(236, 229, 214, 0.14);
-    --shade: rgba(0, 0, 0, 0.5);
-    --scrim: rgba(0, 0, 0, 0.6);
-    --on-violet: #15130F;
-    --tab-mark: var(--manila-lit); /* 深綠疊在深棕卡上看不見，改亮黃 */
-    color-scheme: dark;
-  }
-  html { scrollbar-color: rgba(214, 228, 220, 0.3) transparent; }
-}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 /* iPhone 主畫面 app 狀態列塗實色用的隱形色條（見 index.html）。高度要超過 10px，iPhone 才直接讀 CSS 底色 */
 .status-strip { position: fixed; top: 0; left: 0; right: 0; height: 11px; z-index: 2147483647; pointer-events: none;
   background-color: var(--green); -webkit-background-clip: text; background-clip: text; }
-html { -webkit-text-size-adjust: 100%; scrollbar-color: rgba(31, 91, 74, 0.45) transparent; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; scrollbar-color: light-dark(rgba(31, 91, 74, 0.45), rgba(214, 228, 220, 0.3)) transparent; -webkit-tap-highlight-color: transparent; }
 /* 手機上像 App：點按不等雙擊縮放、介面字不會被長按選起來、連結長按不跳預覽 */
 a, button, .btn, summary { touch-action: manipulation; }
 .rail, .btn, .tag, .stamp, .stamps, .label, kbd, thead, .save { -webkit-user-select: none; user-select: none; }
@@ -130,7 +109,9 @@ table { border-collapse: collapse; width: 100%; }
 .rail-courses a[aria-current='page'] { background: var(--green-deep); box-shadow: inset 0 0 0 1px rgba(227, 191, 94, 0.6); }
 .chip { flex: none; width: 12px; height: 12px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35); }
 
-.language-picker select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--ink); max-width: 100%; }
+:is(.language-picker, .theme-picker) select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--ink); max-width: 100%; }
+/* 語言與外觀兩個選單並排 */
+.prefs { display: flex; flex-wrap: wrap; gap: 8px; }
 .language-rail { margin-top: auto; }
 .language-home { display: none; }
 
@@ -322,7 +303,9 @@ table { border-collapse: collapse; width: 100%; }
 /* ---------- 窄螢幕（iPhone）：書架欄變成頂部欄 ---------- */
 @media (max-width: 900px) {
   .language-rail { display: none; }
-  .language-home { display: block; }
+  .language-home { display: flex; }
+  /* iPhone 點小於 16px 的選單會自動放大畫面 */
+  :is(.language-picker, .theme-picker) select { font-size: 16px; }
   /* 橫拿手機時瀏海那一側要讓開 */
   :root { --gutter-l: max(16px, env(safe-area-inset-left)); --gutter-r: max(16px, env(safe-area-inset-right)); }
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }

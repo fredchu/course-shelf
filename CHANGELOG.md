@@ -6,6 +6,8 @@
 
 - 深色模式：跟著系統的淺色／深色設定自動切換。借書卡換成深牛皮紙色、墨水換成米色、日期章紫調亮，書架欄維持深綠；所有文字對比都在 5:1 以上。
   Dark mode that follows the system setting: loan cards turn dark kraft, ink turns cream, date stamps brighten, and the green shelf rail stays; all text contrast is at least 5:1.
+- 語言選單旁加「外觀」選單：跟著系統／淺色／深色，選擇記在這台裝置，重新打開時第一個畫面就是選好的顏色。
+  An Appearance menu next to the language menu (System / Light / Dark), remembered on this device and applied before the first paint.
 
 ### 修正 Fixes
 

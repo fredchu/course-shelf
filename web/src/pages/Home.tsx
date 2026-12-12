@@ -8,6 +8,7 @@ import { latestProgress, type Saved } from '../offline'
 import { href, onLink } from '../router'
 import { useT, t } from '../i18n'
 import { LanguagePicker } from '../components/LanguagePicker'
+import { ThemePicker } from '../components/ThemePicker'
 
 export function Home({ data, fresh, error, saved, loading = false, loadedAt = null, onRefresh }: {
   data: HomeData | null; fresh: boolean; error: string | null; saved: Record<string, Saved>
@@ -23,7 +24,7 @@ export function Home({ data, fresh, error, saved, loading = false, loadedAt = nu
         {offline ? <p className="notice" role="alert">{messages.serverPrefix(error)}{onDevice.length ? messages.onlySaved : messages.noSavedEither}</p>
           : <p className="loading" role="status">{messages.connecting}</p>}
         {onDevice.length > 0 && <OnDevice items={onDevice} first />}
-        <LanguagePicker className="language-home" />
+        <div className="prefs language-home"><LanguagePicker /><ThemePicker /></div>
       </div>
     )
   }
@@ -89,7 +90,7 @@ export function Home({ data, fresh, error, saved, loading = false, loadedAt = nu
         </div>
         <CourseTable courses={courses} />
       </section>
-      <LanguagePicker className="language-home" />
+      <div className="prefs language-home"><LanguagePicker /><ThemePicker /></div>
     </div>
   )
 }

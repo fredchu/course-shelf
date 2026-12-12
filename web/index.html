@@ -10,6 +10,8 @@
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="icon" href="/favicon-64.png" type="image/png" />
     <title>課架</title>
+    <!-- 外觀選單選了淺色或深色：畫面出來前就套上，不會先閃另一種顏色（見 src/theme.ts） -->
+    <script>try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t } catch (e) {}</script>
   </head>
   <body>
     <!-- iPhone 主畫面 app 的狀態列顏色：iOS 26 起，頂端要有一條固定、滿寬、有底色的元素，
