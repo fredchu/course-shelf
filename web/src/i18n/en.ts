@@ -26,6 +26,7 @@ const en = {
   noteShotFfmpeg: 'Unable to create screenshot',
   noteShotUnknown: 'Screenshot unavailable',
   noteRetry: 'Retry',
+  noteMoveToNow: 'Move to now',
   noteWholePart: 'Whole part',
   noteDeleteConfirm: 'Delete this note?',
   noteCancel: 'Cancel',

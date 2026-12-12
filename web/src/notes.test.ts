@@ -160,14 +160,14 @@ test('new card preserves local-only answers and merges grades independently of a
   await vi.waitFor(() => expect(notes.useCard('v')?.answers.old).toMatchObject({ answer: 'local only', stale: true }))
   expect(notes.useCard('v')?.answers.new).toMatchObject({ answer: 'server answer', grade: 'newer local grade', stale: false })
 })
-test('rejected shots remain pending and retry without another note edit', async () => {
+test.each([400, 422, 500])('retryable shot HTTP %s remains pending without another note edit', async status => {
   const notes = await import('./notes')
   notes.saveNote(note())
   await notes.flushNotes()
   notes.requestShot('note_1234')
   await notes.flushNotes()
   vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/shot')
-    ? new Response('{}', { status: 404 })
+    ? new Response('{}', { status })
     : Response.json({ applied: false, note: read('notes.v1').note_1234 })))
   await notes.flushNotes()
   expect(notes.usePendingCount()).toBe(1)
@@ -247,8 +247,10 @@ test('2. QuotaExceededError keeps pending edits in memory, exposes useStorageFai
   // 之後寫入成功時，useStorageFailed 應恢復為 false。
   failStorage = false
   notes.saveNote(note(200, { text: 'recovered' }))
-  expect(notes.useStorageFailed()).toBe(false)
+  expect(notes.useStorageFailed()).toBe(true) // 答案後備尚未寫回。
+  notes.saveAnswer('v', 'p1', 'recovered answer')
   await notes.flushNotes()
+  expect(notes.useStorageFailed()).toBe(false)
 
   // 卡片本體應存在 card.<video>；放不下時靜默略過，answers.v1 只留答案與版本。
   vi.stubGlobal('localStorage', {
@@ -265,7 +267,7 @@ test('2. QuotaExceededError keeps pending edits in memory, exposes useStorageFai
   await Promise.all(hooks.effects.splice(0).map(effect => effect()))
   await vi.waitFor(() => expect(read('answers.v1').v?.version).toBe(3))
   expect(storage.has('card.v')).toBe(false)
-  expect(notes.useStorageFailed()).toBe(false)
+  expect(notes.useStorageFailed()).toBe(true)
   expect(read('answers.v1').v).not.toHaveProperty('card')
 })
 
@@ -350,4 +352,150 @@ test('8. requestShot uses a 70s timeout while other writes keep 15s', async () =
   await api.saveAnswer('v', 'p1', 'ans', 10)
   await api.requestShot('note_1234')
   expect(timeoutSpy.mock.calls.map(c => c[0])).toEqual([15000, 15000, 70000])
+})
+
+test('pending delete survives a live PUT response until a tombstone is acknowledged', async () => {
+  const notes = await import('./notes')
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ applied: false, note: note(500) })))
+  notes.removeNote(note())
+  await notes.flushNotes()
+  expect(notes.useNotes('v')).toEqual([])
+  expect(notes.usePendingCount()).toBe(1)
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ applied: true, note: note(10, { deleted: true }) })))
+  await notes.flushNotes()
+  expect(notes.usePendingCount()).toBe(0)
+  expect(notes.useNotes('v')).toEqual([])
+})
+
+test.each([{ at: 9 }, { video: 'other' }])('moving a note resets its screenshot: %j', async change => {
+  storage.set('notes.v1', JSON.stringify({ note_1234: note(20, { shot: 'ok', shot_error: 'old' }) }))
+  const notes = await import('./notes')
+  notes.saveNote(note(20, change))
+  await notes.flushNotes()
+  expect(read('notes.v1').note_1234).toMatchObject({ ...change, shot: 'none', shot_error: '' })
+})
+
+test.each([{ at: 9 }, { video: 'other' }, { deleted: true }])('late screenshot does not overwrite a changed note: %j', async change => {
+  storage.set('notes.v1', JSON.stringify({ note_1234: note() }))
+  let release!: (response: Response) => void
+  const fetcher = vi.fn().mockImplementationOnce(() => new Promise<Response>(resolve => { release = resolve }))
+    .mockRejectedValue(new TypeError('offline'))
+  vi.stubGlobal('fetch', fetcher)
+  const notes = await import('./notes')
+  notes.requestShot('note_1234')
+  notes.saveNote(note(10, change))
+  release(Response.json({ shot: 'ok', shot_error: '' }))
+  await notes.flushNotes()
+  expect(read('notes.v1').note_1234).toMatchObject({ ...change, shot: 'none' })
+  expect(read('notes.shots')).toEqual([])
+})
+
+test.each([404, 409])('shot HTTP %s drops only the screenshot request', async status => {
+  storage.set('notes.v1', JSON.stringify({ note_1234: note() }))
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status })))
+  const notes = await import('./notes')
+  notes.requestShot('note_1234')
+  await notes.flushNotes()
+  expect(notes.usePendingCount()).toBe(0)
+  expect(notes.useNotes('v')).toHaveLength(1)
+  expect(read('notes.shots')).toEqual([])
+})
+
+const cardPayload = (answer_at = 20) => ({
+  card: { format: 'course-shelf-card/1', title: 'Card', segments: [{ id: 'p1', start: 0, end: 10, title: 'Part', questions: [] }] },
+  version: 3, answers: { p1: { answer: 'server', answer_at, grade: 'feedback', grade_at: 200, stale: false } },
+})
+async function fetchCard(notes: typeof import('./notes'), payload = cardPayload()) {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(payload)))
+  notes.useCard('v')
+  hooks.effects.splice(0).forEach(effect => effect())
+  await vi.waitFor(() => expect(notes.useCard('v')?.version).toBe(3))
+}
+
+test.each([true, false])('failed answer storage preserves card version, answer and grades (body failure: %s)', async failBody => {
+  const notes = await import('./notes')
+  notes.saveAnswer('v', 'p1', 'local')
+  await notes.flushNotes()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (key === 'answers.v1' || failBody) throw new DOMException('quota', 'QuotaExceededError')
+      storage.set(key, value)
+    },
+  })
+  await fetchCard(notes)
+  expect(notes.useCard('v')?.answers.p1).toMatchObject({ answer: 'local', grade: 'feedback' })
+  expect(notes.useStorageFailed()).toBe(true)
+  expect(notes.hasLocalCard('v')).toBe(true)
+  expect(notes.hasLocalCard('missing')).toBe(false)
+})
+
+test.each([100, 101])('server answer timestamp %s clears obsolete local pending status', async timestamp => {
+  const notes = await import('./notes')
+  notes.saveAnswer('v', 'p1', 'local')
+  await notes.flushNotes()
+  await fetchCard(notes, cardPayload(timestamp))
+  expect(notes.usePendingCount()).toBe(0)
+  expect(notes.useCard('v')?.answers.p1.grade).toBe('feedback')
+})
+
+test('cache flag detects persisted cards before fetching', async () => {
+  storage.set('card.v', JSON.stringify(cardPayload().card))
+  const notes = await import('./notes')
+  expect(notes.hasLocalCard('v')).toBe(true)
+})
+
+test('successful unrelated writes do not hide unsaved note fallbacks', async () => {
+  const notes = await import('./notes')
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (key.startsWith('notes.')) throw new DOMException('quota', 'QuotaExceededError')
+      storage.set(key, value)
+    },
+  })
+  notes.saveNote(note())
+  await notes.flushNotes()
+  notes.saveAnswer('v', 'p1', 'stored')
+  await notes.flushNotes()
+  expect(notes.useStorageFailed()).toBe(true)
+  expect(notes.useNotes('v')).toHaveLength(1)
+})
+
+test('acknowledged memory queue entry also removes an older persisted copy', async () => {
+  storage.set('notes.queue', JSON.stringify({ note_1234: note(10) }))
+  const notes = await import('./notes')
+  let failQueue = true
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (key === 'notes.queue' && failQueue) throw new DOMException('quota', 'QuotaExceededError')
+      storage.set(key, value)
+    },
+  })
+  notes.saveNote(note(20, { text: 'latest' }))
+  await notes.flushNotes()
+  failQueue = false
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => Response.json({
+    applied: true, note: { ...JSON.parse(String(init.body)), shot: 'none', shot_error: '' },
+  })))
+  await notes.flushNotes()
+  expect(read('notes.queue')).toEqual({})
+  expect(notes.usePendingCount()).toBe(0)
+  expect(notes.useStorageFailed()).toBe(false)
+})
+
+test('new card body in memory takes priority over an older persisted body', async () => {
+  storage.set('card.v', JSON.stringify({ ...cardPayload().card, title: 'Old' }))
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (key === 'card.v') throw new DOMException('quota', 'QuotaExceededError')
+      storage.set(key, value)
+    },
+  })
+  const notes = await import('./notes')
+  await fetchCard(notes)
+  expect(notes.useCard('v')?.card.title).toBe('Card')
+  expect(notes.useStorageFailed()).toBe(true)
 })

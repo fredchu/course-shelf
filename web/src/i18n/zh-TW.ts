@@ -24,6 +24,7 @@ const zhTW = {
   noteShotFfmpeg: '無法產生截圖',
   noteShotUnknown: '無法取得截圖',
   noteRetry: '重試',
+  noteMoveToNow: '改到現在',
   noteWholePart: '掛整段',
   noteDeleteConfirm: '確定刪除這則備註？',
   noteCancel: '取消',
