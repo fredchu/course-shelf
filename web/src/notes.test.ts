@@ -1,16 +1,31 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Note, VideoOut } from './api'
+import appSrc from './App.tsx?raw'
+import mainSrc from './main.tsx?raw'
 
 // 不新增 DOM 套件；直接執行資料 hook 的 effect，訂閱快照照 React 的呼叫方式讀取。
-const hooks = vi.hoisted(() => ({ effects: [] as (() => unknown)[] }))
+const hooks = vi.hoisted(() => ({
+  effects: [] as (() => unknown)[],
+  memos: new Map<string, { deps: unknown[]; value: unknown }>(),
+  lastSnapshot: undefined as unknown,
+}))
 vi.mock('react', () => ({
   useEffect: (effect: () => unknown) => { hooks.effects.push(effect) },
-  useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
+  useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => (hooks.lastSnapshot = snapshot()),
+  useMemo: <T>(fn: () => T, deps: unknown[]) => {
+    const key = fn.toString()
+    const hit = hooks.memos.get(key)
+    if (hit && hit.deps.length === deps.length && hit.deps.every((d, i) => Object.is(d, deps[i]))) return hit.value as T
+    const value = fn()
+    hooks.memos.set(key, { deps, value })
+    return value
+  },
 }))
 let storage: Map<string, string>
 beforeEach(() => {
   storage = new Map()
   hooks.effects = []
+  hooks.memos.clear()
   vi.stubGlobal('localStorage', { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) })
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
   vi.spyOn(Date, 'now').mockReturnValue(100)
@@ -89,7 +104,7 @@ test('shot waits for note and survives a reload and a rejected PUT', async () =>
   vi.stubGlobal('fetch', fetcher)
   await reloaded.flushNotes()
   expect(fetcher.mock.calls.map(call => call[0])).toEqual(['/api/notes/note_1234'])
-  expect(reloaded.usePendingCount()).toBe(2)
+  expect(reloaded.usePendingCount()).toBe(1)
   fetcher.mockImplementation(async (url: string) => Response.json(url.endsWith('/shot') ? { shot: 'failed', shot_error: 'audio' } : { applied: true, note: read('notes.v1').note_1234 }))
   await reloaded.flushNotes()
   expect(fetcher.mock.calls.slice(1).map(call => call[0])).toEqual(['/api/notes/note_1234', '/api/notes/note_1234/shot'])
@@ -193,4 +208,146 @@ test('server-owned shot status refreshes even when note timestamp is unchanged',
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ notes: [note(20, { shot: 'ok', text: 'other' })] })))
   const notes = await mountNotes()
   await vi.waitFor(() => expect(notes.useNotes('v')[0]).toMatchObject({ shot: 'ok', text: 'local' }))
+})
+
+test('1. useNotes fetches include_deleted=1 and applies server tombstones (newer or equal)', async () => {
+  storage.set('notes.v1', JSON.stringify({ note_1234: note(20, { text: 'local' }) }))
+  const fetcher = vi.fn(async (_url: string) => Response.json({ notes: [note(20, { deleted: true })] }))
+  vi.stubGlobal('fetch', fetcher)
+  const notes = await mountNotes()
+  expect(fetcher.mock.calls[0][0]).toContain('include_deleted=1')
+  await vi.waitFor(() => expect(notes.useNotes('v')).toEqual([]))
+  expect(read('notes.v1').note_1234.deleted).toBe(true)
+})
+
+test('2. QuotaExceededError keeps pending edits in memory, exposes useStorageFailed, and separates card body', async () => {
+  const quotaError = () => { throw new DOMException('quota', 'QuotaExceededError') }
+  let failStorage = true
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => storage.get(k) ?? null,
+    setItem: (k: string, v: string) => { if (failStorage) quotaError(); storage.set(k, v) },
+  })
+  const notes = await import('./notes')
+  expect(notes.useStorageFailed()).toBe(false)
+  expect(() => notes.saveNote(note(10, { text: 'offline-mem' }))).not.toThrow()
+  expect(() => notes.saveAnswer('v', 'p1', 'mem-ans')).not.toThrow()
+  await notes.flushNotes()
+  expect(notes.useStorageFailed()).toBe(true)
+  expect(notes.useNotes('v')).toHaveLength(1)
+  expect(notes.usePendingCount()).toBe(2)
+
+  const fetcher = vi.fn(async (url: string, init: RequestInit) => url.includes('/answers/')
+    ? Response.json({ applied: true })
+    : Response.json({ applied: true, note: { ...JSON.parse(String(init.body)), shot: 'none', shot_error: '' } }))
+  vi.stubGlobal('fetch', fetcher)
+  await notes.flushNotes()
+  expect(fetcher.mock.calls.map(c => c[0])).toEqual(['/api/notes/note_1234', '/api/cards/v/answers/p1'])
+  expect(notes.usePendingCount()).toBe(0)
+
+  // 之後寫入成功時，useStorageFailed 應恢復為 false。
+  failStorage = false
+  notes.saveNote(note(200, { text: 'recovered' }))
+  expect(notes.useStorageFailed()).toBe(false)
+  await notes.flushNotes()
+
+  // 卡片本體應存在 card.<video>；放不下時靜默略過，answers.v1 只留答案與版本。
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => storage.get(k) ?? null,
+    setItem: (k: string, v: string) => { if (k.startsWith('card.')) quotaError(); storage.set(k, v) },
+  })
+  const cardPayload = {
+    card: { format: 'course-shelf-card/1', title: 'Big Card', segments: [{ id: 'p1', start: 0, end: 10, title: 'S1', questions: [] }] },
+    version: 3,
+    answers: { p1: { answer: 'srv', answer_at: 50, grade: '', grade_at: 0, stale: false } },
+  }
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(cardPayload)))
+  notes.useCard('v')
+  await Promise.all(hooks.effects.splice(0).map(effect => effect()))
+  await vi.waitFor(() => expect(read('answers.v1').v?.version).toBe(3))
+  expect(storage.has('card.v')).toBe(false)
+  expect(notes.useStorageFailed()).toBe(false)
+  expect(read('answers.v1').v).not.toHaveProperty('card')
+})
+
+test('3. flushNotes runs from main.tsx flushAll instead of App.tsx', () => {
+  expect(appSrc).not.toContain('flushNotes')
+  expect(mainSrc).toMatch(/flushAll\s*=.*flushNotes\(\)/)
+})
+
+test('4. useNotes and useCard return stable references when raw storage strings are unchanged', async () => {
+  storage.set('notes.v1', JSON.stringify({ note_1234: note(20, { text: 'a' }) }))
+  storage.set('card.v', JSON.stringify({ format: 'course-shelf-card/1', title: 'Card', segments: [] }))
+  storage.set('answers.v1', JSON.stringify({ v: { version: 1, answers: {} } }))
+  const notes = await import('./notes')
+  const firstNotes = notes.useNotes('v')
+  expect(typeof hooks.lastSnapshot).toBe('string')
+  expect(String(hooks.lastSnapshot).startsWith('[')).toBe(false)
+  const secondNotes = notes.useNotes('v')
+  expect(firstNotes).toBe(secondNotes)
+  const firstCard = notes.useCard('v')
+  const secondCard = notes.useCard('v')
+  expect(firstCard).toBe(secondCard)
+})
+
+test('5. saveNote preserves local server-owned shot and shot_error over stale caller fields', async () => {
+  storage.set('notes.v1', JSON.stringify({ note_1234: note(20, { text: 'old', shot: 'ok', shot_error: 'warn' }) }))
+  const notes = await import('./notes')
+  notes.saveNote(note(20, { text: 'edited', shot: 'none', shot_error: '' }))
+  await notes.flushNotes()
+  expect(read('notes.v1').note_1234).toMatchObject({ text: 'edited', shot: 'ok', shot_error: 'warn' })
+})
+
+test('6. usePendingCount does not double-count queued note shot; requestShot does not re-queue synced note', async () => {
+  const notes = await import('./notes')
+  notes.saveNote(note())
+  notes.requestShot('note_1234')
+  await notes.flushNotes()
+  expect(notes.usePendingCount()).toBe(1)
+
+  // 已同步筆記再要求截圖時，不應重新放進 notes.queue，只送 /shot。
+  storage.set('notes.queue', JSON.stringify({}))
+  storage.set('notes.shots', JSON.stringify([]))
+  const fetcher = vi.fn(async (_url: string) => Response.json({ shot: 'ok', shot_error: '' }))
+  vi.stubGlobal('fetch', fetcher)
+  notes.requestShot('note_1234')
+  expect(read('notes.queue')).toEqual({})
+  expect(notes.usePendingCount()).toBe(1)
+  await notes.flushNotes()
+  expect(fetcher.mock.calls.map(c => c[0])).toEqual(['/api/notes/note_1234/shot'])
+  expect(notes.usePendingCount()).toBe(0)
+})
+
+test('7. flushNotes stops the round on network error but continues past HTTP status errors', async () => {
+  storage.set('notes.queue', JSON.stringify({
+    note_1111: note(10, { id: 'note_1111' }),
+    note_2222: note(10, { id: 'note_2222' }),
+  }))
+  const netFetcher = vi.fn().mockRejectedValue(new TypeError('offline'))
+  vi.stubGlobal('fetch', netFetcher)
+  const notes = await import('./notes')
+  await notes.flushNotes()
+  expect(netFetcher).toHaveBeenCalledTimes(1)
+
+  const abortFetcher = vi.fn().mockRejectedValue(new DOMException('timeout', 'TimeoutError'))
+  vi.stubGlobal('fetch', abortFetcher)
+  await notes.flushNotes()
+  expect(abortFetcher).toHaveBeenCalledTimes(1)
+
+  const httpFetcher = vi.fn(async (url: string, init: RequestInit) => url.endsWith('note_1111')
+    ? new Response('{}', { status: 500 })
+    : Response.json({ applied: true, note: { ...JSON.parse(String(init.body)), shot: 'none', shot_error: '' } }))
+  vi.stubGlobal('fetch', httpFetcher)
+  await notes.flushNotes()
+  expect(httpFetcher).toHaveBeenCalledTimes(2)
+  expect(notes.usePendingCount()).toBe(1)
+})
+
+test('8. requestShot uses a 70s timeout while other writes keep 15s', async () => {
+  const timeoutSpy = vi.spyOn(AbortSignal, 'timeout')
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ applied: true, note: note(), shot: 'ok', shot_error: '' })))
+  const { api } = await import('./api')
+  await api.putNote(note())
+  await api.saveAnswer('v', 'p1', 'ans', 10)
+  await api.requestShot('note_1234')
+  expect(timeoutSpy.mock.calls.map(c => c[0])).toEqual([15000, 15000, 70000])
 })

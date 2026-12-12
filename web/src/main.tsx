@@ -8,6 +8,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { flushFavorites, flushProgress, pruneLegacy } from './offline'
+import { flushNotes } from './notes'
 import { reloadOnce } from './reloadOnce'
 import './styles.css'
 
@@ -20,7 +21,7 @@ window.addEventListener('unhandledrejection', event => {
   reloadOnce()
 })
 
-const flushAll = () => { void flushProgress(); void flushFavorites() }
+const flushAll = () => { void flushProgress(); void flushFavorites(); void flushNotes() }
 flushAll()
 void pruneLegacy().catch(() => {})
 window.addEventListener('online', flushAll)
