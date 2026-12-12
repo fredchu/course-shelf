@@ -24,6 +24,7 @@ export interface VideoOut {
 }
 
 export interface VideoDetail extends VideoOut {
+  has_card?: boolean
   prev: string | null
   next: string | null
   // 舊版後台或存在手機裡的影片資料沒有這兩欄
@@ -77,7 +78,47 @@ async function get<T>(path: string): Promise<T> {
   return res.json()
 }
 
+export interface Note {
+  id: string; video: string; course: string
+  scope: 'time' | 'part'; at: number; part_title: string; text: string
+  shot: 'none' | 'ok' | 'failed'; shot_error: string
+  created_at: number; updated_at: number; deleted: boolean
+  video_title: string; course_title: string; orphan?: boolean
+}
+export interface Card {
+  format: 'course-shelf-card/1'
+  title: string
+  segments: { id: string; start: number; end: number; title: string; questions: string[]; beats?: { at: number; text: string }[]; hint?: string }[]
+  exercises?: { id: string; title: string; body: string; questions: string[] }[]
+  notes_md?: string
+}
+export type CardAnswers = Record<string, { answer: string; answer_at: number; grade: string; grade_at: number; stale: boolean }>
+export interface CardData { card: Card; version: number; answers: CardAnswers }
+
+async function write<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method, signal: AbortSignal.timeout(15000),
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(t().serverStatus(res.status))
+  return res.json()
+}
+
 export const api = {
+  notes: (filters: { video?: string; course?: string; limit?: number } = {}) => {
+    const query = new URLSearchParams()
+    for (const [key, value] of Object.entries(filters)) if (value !== undefined) query.set(key, String(value))
+    return get<{ notes: Note[] }>(`/api/notes?${query}`)
+  },
+  putNote: (note: Note) => {
+    const { shot, shot_error, orphan, ...body } = note
+    return write<{ applied: boolean; note: Note }>(`/api/notes/${encodeURIComponent(note.id)}`, 'PUT', body)
+  },
+  requestShot: (id: string) => write<Pick<Note, 'shot' | 'shot_error'>>(`/api/notes/${encodeURIComponent(id)}/shot`, 'POST'),
+  card: (video: string) => get<CardData>(`/api/cards/${encodeURIComponent(video)}`),
+  saveAnswer: (video: string, prompt: string, answer: string, answer_at: number) =>
+    write<{ applied: boolean }>(`/api/cards/${encodeURIComponent(video)}/answers/${encodeURIComponent(prompt)}`, 'PUT', { answer, answer_at }),
   home: () => get<Home>('/api/home'),
   course: (cid: string) => get<CourseDetail>(`/api/courses/${encodeURIComponent(cid)}`),
   video: (vid: string) => get<VideoDetail>(`/api/videos/${encodeURIComponent(vid)}`),
