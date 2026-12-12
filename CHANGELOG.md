@@ -11,6 +11,11 @@
 - 電腦的劇院模式和全螢幕時，段落標籤的字放大（視窗越寬越大，最大 24 像素）。
   In theater mode and fullscreen on desktop, the part label uses a larger font that scales with the window, up to 24px.
 
+### 修正 Fixes
+
+- iPhone 上頁面開著時 AirPods 切換過來，之後播放時工具列就一直不收：瀏覽器把影片誤標成「連線投放中」，播放器因此一直顯示工具列。現在「連線中但其實沒有無線播放」會當成沒在投放。
+  On iPhone, after AirPods switched over while the page was open, the controls never hid during playback: the browser wrongly marked the video as "connecting" to a remote target, which keeps the controls up. A "connecting" state with no wireless playback is now treated as disconnected.
+
 ## 0.3.2 - 2026-12-11
 
 ### 修正 Fixes

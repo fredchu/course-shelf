@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom'
 import { RotateCcw, RotateCw } from 'lucide-react'
 import { api, media, type VideoDetail } from '../api'
 import { RATES_MENU } from './speed'
+import { maskStuckRemote } from './remoteGuard'
 import { newerElsewhere, ResumeState, SendGate } from './resume'
 import { BGLOG_KEY, useBackgroundPlay } from './useBackgroundPlay'
 import { useCourseRate } from './useCourseRate'
@@ -84,6 +85,8 @@ export function Player({ video, src, subSrc, onProgress }: {
     find()
     return () => cancelAnimationFrame(frame)
   }, [])
+  // 假的「連線投放中」會讓工具列永遠不收（iPhone 上 AirPods 切換後），見 remoteGuard.ts
+  useEffect(() => { if (ref.current) maskStuckRemote(ref.current) }, [])
   const boost = useHoldBoost(ref)
   useCourseRate(ref, video.course)
   const jump = useCallback((seconds: number) => {
