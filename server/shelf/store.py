@@ -100,9 +100,20 @@ class Store:
         with self._lock:
             return self._note_dict(self._conn.execute('SELECT * FROM notes WHERE id=?', (id,)).fetchone())
 
-    def set_shot(self, id, shot, error):
+    def set_shot(self, id, shot, error, video=None, at=None) -> bool:
+        clauses, params = ['id=?', 'deleted=0'], [shot, error, id]
+        if video is not None:
+            clauses.append('video=?')
+            params.append(video)
+        if at is not None:
+            clauses.append('at=?')
+            params.append(at)
         with self._lock, self._conn:
-            self._conn.execute('UPDATE notes SET shot=?, shot_error=? WHERE id=?', (shot, error, id))
+            cursor = self._conn.execute(
+                f"UPDATE notes SET shot=?, shot_error=? WHERE {' AND '.join(clauses)}",
+                tuple(params),
+            )
+            return cursor.rowcount == 1
 
     def purge_deleted(self, before_ms: int) -> list[str]:
         with self._lock, self._conn:

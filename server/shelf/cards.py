@@ -6,6 +6,7 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, StrictStr
 
 PROMPT_ID = re.compile(r'[A-Za-z0-9_-]{1,32}')
+MAX_TIMESTAMP_MS = 4102444800000  # 2100-01-01T00:00:00Z
 
 
 def validate_card(data) -> str | None:
@@ -96,12 +97,23 @@ async def read_card(request: Request):
     error = validate_card(data)
     if error:
         raise HTTPException(422, error)
+    try:
+        json.dumps(data, ensure_ascii=False).encode('utf-8')
+    except UnicodeEncodeError as exc:
+        raise HTTPException(422, 'Card contains invalid Unicode characters') from exc
     return data
+
+
+def require_utf8(value: str) -> None:
+    try:
+        value.encode('utf-8')
+    except UnicodeEncodeError as exc:
+        raise HTTPException(422, 'Text contains invalid Unicode characters') from exc
 
 
 class AnswerIn(BaseModel):
     answer: StrictStr
-    answer_at: int = Field(strict=True, ge=0, le=2**53)
+    answer_at: int = Field(strict=True, ge=0, le=MAX_TIMESTAMP_MS)
 
 
 def add_card_routes(app, *, require_video):
@@ -112,6 +124,8 @@ def add_card_routes(app, *, require_video):
     @app.put('/api/cards/{vid}/answers/{prompt}')
     def put_answer(vid: str, prompt: str, body: AnswerIn):
         require_prompt_id(prompt)
-        if app.state.store.card(vid) is None:
-            raise HTTPException(404, 'Card not found')
+        require_utf8(body.answer)
+        data = card_data(app.state.store, vid)
+        if prompt not in prompt_ids(data['card']):
+            raise HTTPException(404, 'Prompt not found in current card')
         return dict(applied=app.state.store.put_answer(vid, prompt, body.answer, body.answer_at))

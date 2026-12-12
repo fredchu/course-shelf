@@ -191,6 +191,32 @@ def test_delete_wins_over_newer_edit(client):
 
 def test_huge_timestamp_422(client):
     assert put(client, dict(note(), updated_at=2**63)).status_code == 422
+    assert put(client, dict(note(), created_at=4102444800001)).status_code == 422
+    assert put(client, dict(note(), updated_at=4102444800001)).status_code == 422
+    assert put(client, dict(note(), created_at=4102444800000, updated_at=4102444800000)).status_code == 200
+
+
+@pytest.mark.parametrize('field', ['text', 'part_title', 'video_title', 'course_title', 'video', 'course'])
+def test_note_unpaired_surrogate_422(client, field):
+    payload = json.dumps(dict(note(), **{field: 'bad\ud800text'})).encode('ascii')
+    response = client.put('/api/notes/note_001', content=payload,
+                          headers={'content-type': 'application/json'})
+    assert response.status_code == 422
+
+
+def test_set_shot_conditional(library):
+    store = Store(library['state'])
+    try:
+        store.put_note(note())
+        assert store.set_shot('note_001', 'ok', '', video='wrong', at=12.5) is False
+        assert store.set_shot('note_001', 'ok', '', video='first', at=99.0) is False
+        assert store.note('note_001')['shot'] == 'none'
+        assert store.set_shot('note_001', 'ok', '', video='first', at=12.5) is True
+        assert store.note('note_001')['shot'] == 'ok'
+        store.put_note(dict(note(), deleted=True, updated_at=3000))
+        assert store.set_shot('note_001', 'failed', 'ffmpeg', video='first', at=12.5) is False
+    finally:
+        store.close()
 
 
 def test_migration_keeps_existing_rows(tmp_path):

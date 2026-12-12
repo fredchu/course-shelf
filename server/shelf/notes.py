@@ -18,6 +18,8 @@ from .transcript import parse_vtt
 
 
 NoteId = Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{8,64}$')]
+MAX_TIMESTAMP_MS = 4102444800000  # 2100-01-01T00:00:00Z
+BEYOND_END_MARKERS = ('received no packets', 'nothing was written', 'output file is empty')
 
 
 class NoteIn(BaseModel):
@@ -28,17 +30,30 @@ class NoteIn(BaseModel):
     at: float = Field(ge=0, allow_inf_nan=False)
     part_title: str
     text: str
-    # JavaScript 安全整數上限；超過會讓 SQLite 溢位變成 500，網頁會一直重送
-    created_at: int = Field(strict=True, ge=0, le=2**53)
-    updated_at: int = Field(strict=True, ge=0, le=2**53)
+    # 上限為西元 2100 年毫秒；避免 SQLite 溢位或 datetime 轉換失敗
+    created_at: int = Field(strict=True, ge=0, le=MAX_TIMESTAMP_MS)
+    updated_at: int = Field(strict=True, ge=0, le=MAX_TIMESTAMP_MS)
     deleted: bool
     video_title: str
     course_title: str
 
 
+def _require_utf8(*values: str) -> None:
+    for value in values:
+        try:
+            value.encode('utf-8')
+        except UnicodeEncodeError as exc:
+            raise HTTPException(422, 'Text contains invalid Unicode characters') from exc
+
+
 def add_note_routes(app, *, require_video, read_parts, state):
     shots = FilePath(state) / 'shots'
-    shot_lock = threading.Lock()
+    shot_locks_guard = threading.Lock()
+    shot_locks: dict[str, threading.Lock] = {}
+
+    def lock_for(note_id: str) -> threading.Lock:
+        with shot_locks_guard:
+            return shot_locks.setdefault(note_id, threading.Lock())
 
     def shot_file(id):
         # Also validate stored ids before using them as archive / filesystem paths.
@@ -49,7 +64,7 @@ def add_note_routes(app, *, require_video, read_parts, state):
 
     @app.post('/api/notes/{id}/shot')
     def take_shot(id: Annotated[str, Path(pattern=r'^[A-Za-z0-9_-]{8,64}$')]):
-        with shot_lock:
+        with lock_for(id):
             store = app.state.store
             note = store.note(id)
             if note is None or note['deleted']:
@@ -73,18 +88,18 @@ def add_note_routes(app, *, require_video, read_parts, state):
                         error = 'beyond_end'
                     else:
                         temporary.replace(shots / f'{id}.jpg')
+                except subprocess.CalledProcessError as exc:
+                    stderr = exc.stderr.decode('utf-8', errors='replace') if isinstance(exc.stderr, bytes) else (exc.stderr or '')
+                    lowered = stderr.lower()
+                    error = 'beyond_end' if any(marker in lowered for marker in BEYOND_END_MARKERS) else 'ffmpeg'
                 except (OSError, subprocess.SubprocessError):
                     error = 'ffmpeg'
                 finally:
                     temporary.unlink(missing_ok=True)
-            # An edit during ffmpeg must not attach an obsolete frame to a new time.
-            current = store.note(id)
-            if current is None or current['deleted']:
-                raise HTTPException(404, 'Note not found')
-            if (current['video'], current['at']) != (note['video'], note['at']):
-                raise HTTPException(409, 'Note position changed; retry screenshot')
+            # An edit or delete during ffmpeg must not attach an obsolete frame to a new time.
             status = 'failed' if error else 'ok'
-            store.set_shot(id, status, error)
+            if not store.set_shot(id, status, error, video=note['video'], at=note['at']):
+                raise HTTPException(409, 'Note position changed; retry screenshot')
             return {'shot': status, 'shot_error': error}
 
     @app.get('/api/notes/shot/{id}.jpg')
@@ -133,6 +148,15 @@ def add_note_routes(app, *, require_video, read_parts, state):
                 for vid in ids:
                     if vid in by_video and vid in catalog.videos:
                         groups.append(group(vid, by_video.pop(vid)))
+        # Videos moved to another course (still in catalog) each get their own group in catalog order.
+        for other in catalog.courses:
+            for _, ids in other.chapters:
+                for vid in ids:
+                    if vid in by_video and vid in catalog.videos:
+                        groups.append(group(vid, by_video.pop(vid)))
+        for vid in list(by_video):
+            if vid in catalog.videos:
+                groups.append(group(vid, by_video.pop(vid)))
         # Keep orphan notes together at the end, retaining their snapshot titles.
         orphans = [n for rows in by_video.values() for n in rows if n['video'] not in catalog.videos]
         if orphans:
@@ -153,7 +177,9 @@ def add_note_routes(app, *, require_video, read_parts, state):
                         images[note['id']] = path.read_bytes()
                     except FileNotFoundError:
                         pass  # Purged concurrently.
-        headers = {'Content-Disposition': "attachment; filename*=UTF-8''" + quote(title + '-備註.' + extension, safe='')}
+        disposition = 'inline' if extension == 'html' else 'attachment'
+        encoded = quote(title + '-備註.' + extension, safe='')
+        headers = {'Content-Disposition': f'{disposition}; filename="notes.{extension}"; filename*=UTF-8\'\'{encoded}'}
         if extension == 'html':
             return Response(notes_html(groups, subs=subs, card=card, shot_bytes=images.get),
                             media_type='text/html', headers=headers)
@@ -191,5 +217,6 @@ def add_note_routes(app, *, require_video, read_parts, state):
     def put_note(id: Annotated[str, Path(pattern=r'^[A-Za-z0-9_-]{8,64}$')], body: NoteIn):
         if id != body.id:
             raise HTTPException(422, 'Note id must match the URL')
+        _require_utf8(body.video, body.course, body.part_title, body.text, body.video_title, body.course_title)
         applied, note = app.state.store.put_note(body.model_dump())
         return {'applied': applied, 'note': note}

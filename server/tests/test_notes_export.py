@@ -1,13 +1,19 @@
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 import json
+from pathlib import Path
 import re
 import shutil
 import subprocess
+import threading
 from urllib.parse import quote
 from zipfile import ZipFile
 
+from fastapi.testclient import TestClient
 import pytest
+
+from shelf.app import create_app
 
 
 def add_note(client, **changes):
@@ -49,11 +55,8 @@ def test_shot_ok(client, library):
     assert client.app.state.store.note('note_001')['shot'] == 'ok'
     assert not list((library['state'] / 'shots').glob('*.tmp.jpg'))
     add_note(client, id='note_far', at=10000)
-    # ffmpeg builds differ: some exit nonzero on an empty stream, others
-    # succeed without producing a frame. Both must leave the note intact.
     far = client.post('/api/notes/note_far/shot').json()
-    assert far['shot'] == 'failed'
-    assert far['shot_error'] in ('beyond_end', 'ffmpeg')
+    assert far == {'shot': 'failed', 'shot_error': 'beyond_end'}
 
 
 def test_shot_audio_fails(client):
@@ -76,8 +79,59 @@ def test_shot_beyond_end(client, monkeypatch, empty):
     assert client.post('/api/notes/note_001/shot').json() == {'shot': 'failed', 'shot_error': 'beyond_end'}
 
 
+@pytest.mark.parametrize('stderr', [
+    b'Output file #0 does not contain any stream; received no packets\n',
+    b'Nothing was written into output file',
+    b'OUTPUT FILE IS EMPTY, nothing was encoded',
+])
+def test_shot_beyond_end_called_process_error(client, monkeypatch, stderr):
+    add_note(client, at=10000)
+    def run(*args, **kwargs):
+        raise subprocess.CalledProcessError(234, 'ffmpeg', stderr=stderr)
+    monkeypatch.setattr('shelf.notes.subprocess.run', run)
+    assert client.post('/api/notes/note_001/shot').json() == {'shot': 'failed', 'shot_error': 'beyond_end'}
+
+
+def test_shot_locks_per_note_concurrent(client, monkeypatch):
+    add_note(client, id='note_001')
+    add_note(client, id='note_002')
+    barrier = threading.Barrier(2, timeout=3)
+    def run(command, **kwargs):
+        barrier.wait()
+        Path(command[-1]).write_bytes(b'\xff\xd8jpeg')
+    monkeypatch.setattr('shelf.notes.subprocess.run', run)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(client.post, '/api/notes/note_001/shot')
+        second = pool.submit(client.post, '/api/notes/note_002/shot')
+        assert first.result().json() == {'shot': 'ok', 'shot_error': ''}
+        assert second.result().json() == {'shot': 'ok', 'shot_error': ''}
+
+
+def test_shot_409_when_note_changed_or_deleted_during_ffmpeg(client, monkeypatch):
+    add_note(client, id='note_001', at=1.0)
+    add_note(client, id='note_002', at=1.0)
+    def move_during_ffmpeg(command, **kwargs):
+        Path(command[-1]).write_bytes(b'\xff\xd8jpeg')
+        client.app.state.store.put_note(dict(
+            id='note_001', video='first', course='talks', scope='time', at=2.0,
+            part_title='段落', text='筆記', created_at=1000, updated_at=3000,
+            deleted=False, video_title='快照影片', course_title='快照課程'))
+    monkeypatch.setattr('shelf.notes.subprocess.run', move_during_ffmpeg)
+    assert client.post('/api/notes/note_001/shot').status_code == 409
+    assert client.app.state.store.note('note_001')['shot'] == 'none'
+
+    def delete_during_ffmpeg(command, **kwargs):
+        Path(command[-1]).write_bytes(b'\xff\xd8jpeg')
+        client.app.state.store.put_note(dict(
+            id='note_002', video='first', course='talks', scope='time', at=1.0,
+            part_title='段落', text='筆記', created_at=1000, updated_at=3000,
+            deleted=True, video_title='快照影片', course_title='快照課程'))
+    monkeypatch.setattr('shelf.notes.subprocess.run', delete_during_ffmpeg)
+    assert client.post('/api/notes/note_002/shot').status_code == 409
+
+
 @pytest.mark.parametrize('error', [OSError('missing'), subprocess.TimeoutExpired('ffmpeg', 60),
-                                    subprocess.CalledProcessError(1, 'ffmpeg')])
+                                    subprocess.CalledProcessError(1, 'ffmpeg', stderr=b'invalid data')])
 def test_shot_ffmpeg_error(client, monkeypatch, error):
     add_note(client)
     def run(*args, **kwargs):
@@ -106,7 +160,10 @@ def test_export_zip_relative_images(client, library):
     client.app.state.store.set_shot('note_002', 'ok', '')  # missing image must not be linked
     response = client.get('/api/notes/export.zip?video=first')
     assert response.status_code == 200
-    assert "filename*=UTF-8''" + quote('同學Q&A 20260602-備註.zip', safe='') in response.headers['content-disposition']
+    assert response.headers['content-disposition'] == (
+        'attachment; filename="notes.zip"; '
+        "filename*=UTF-8''" + quote('同學Q&A 20260602-備註.zip', safe='')
+    )
     with ZipFile(BytesIO(response.content)) as archive:
         text = archive.read('notes.md').decode()
         refs = re.findall(r'!\[\]\((shots/[^)]+)\)', text)
@@ -121,6 +178,10 @@ def test_export_html_inline_images(client, library):
     add_note(client, id='note_002', text='<script>alert("x")</script> & hello')
     response = client.get('/api/notes/export.html?video=first')
     assert response.status_code == 200
+    assert response.headers['content-disposition'] == (
+        'inline; filename="notes.html"; '
+        "filename*=UTF-8''" + quote('同學Q&A 20260602-備註.html', safe='')
+    )
     text = response.text
     assert '<meta charset="utf-8">' in text and '@media print' in text
     assert 'data:image/jpeg;base64,' + base64.b64encode(b'jpeg-example').decode() in text
@@ -177,3 +238,42 @@ def test_export_card_opt_in(client):
         assert expected in text
     html = client.get('/api/notes/export.html?video=first&card=1').text
     assert '&lt;b&gt;很好&lt;/b&gt;' in html and '<b>很好</b>' not in html
+
+
+def test_export_course_includes_moved_videos_in_catalog_order(library):
+    for vid, title, number in [('other1', '搬家一', 1), ('other2', '搬家二', 2)]:
+        folder = library['shelf'] / vid
+        folder.mkdir()
+        (folder / 'meta.json').write_text(json.dumps({
+            'id': vid, 'kind': 'video', 'title': title, 'course': 'talks2',
+            'course_title': '講座二', 'sort': [number], 'date': None, 'has_sub': False,
+        }))
+        (folder / 'video.mp4').write_bytes(b'x')
+    with TestClient(create_app()) as client:
+        add_note(client, id='note_001', video='missing', course='talks', video_title='孤兒片')
+        add_note(client, id='note_002', video='other2', course='talks')
+        add_note(client, id='note_003', video='other1', course='talks')
+        add_note(client, id='note_004', video='first', course='talks')
+        text = markdown(client, 'course=talks')
+        assert text.index('同學Q&A') < text.index('搬家一') < text.index('搬家二') < text.index('孤兒片（找不到原影片）')
+
+
+def test_export_card_stale_answers_and_older_grade(client):
+    add_note(client)
+    store = client.app.state.store
+    store.put_card('first', '卡片', json.dumps(dict(segments=[
+        dict(id='s1', title='第一題', questions=['為什麼？'])], exercises=[])))
+    store.put_answer('first', 's1', '舊答', 1000)
+    store.put_grade('first', 's1', '舊批改', 2000)
+    store.put_answer('first', 's1', '最新回答', 3000)
+    store.put_answer('first', 'old_q', '已移除題的回答', 1000)
+    store.put_grade('first', 'old_q', '已移除題的批改', 1500)
+    text = markdown(client, 'video=first&card=1')
+    assert '（批改早於最新答案）' in text
+    assert '已不在新版卡' in text
+    assert text.index('第一題') < text.index('已不在新版卡')
+    assert 'old_q' in text and '已移除題的回答' in text and '已移除題的批改' in text
+    html = client.get('/api/notes/export.html?video=first&card=1').text
+    assert '（批改早於最新答案）' in html
+    assert '已不在新版卡' in html
+    assert 'old_q' in html and '已移除題的回答' in html and '已移除題的批改' in html

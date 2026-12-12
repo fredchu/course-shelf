@@ -25,11 +25,27 @@ def _context(note, group):
     return merge_lines(group.get('cues', []), max(0, note['at'] - 60), note['at'] + 30)
 
 
+def _grade_line(answer):
+    grade = answer.get('grade', '')
+    if not grade:
+        return ''
+    suffix = '（批改早於最新答案）' if answer.get('grade_at', 0) < answer.get('answer_at', 0) else ''
+    return f'批改{suffix}：{grade}'
+
+
 def _prompts(group):
     data = group.get('card') or {}
     for prompt in [*data.get('segments', []), *data.get('exercises', [])]:
         answer = group.get('answers', {}).get(prompt['id'], {})
-        yield prompt, answer.get('answer') or '（未作答）', answer.get('grade', '')
+        yield prompt, answer.get('answer') or '（未作答）', _grade_line(answer)
+
+
+def _stale_answers(group):
+    data = group.get('card') or {}
+    current_ids = {prompt['id'] for prompt in [*data.get('segments', []), *data.get('exercises', [])]}
+    for pid, answer in group.get('answers', {}).items():
+        if answer.get('stale') or pid not in current_ids:
+            yield pid, answer.get('answer') or '（未作答）', _grade_line(answer)
 
 
 def notes_markdown(groups, *, subs, card, shot_path) -> str:
@@ -46,12 +62,21 @@ def notes_markdown(groups, *, subs, card, shot_path) -> str:
                 lines.append('')
         if card and group.get('card'):
             lines += ['#### 學習卡', '']
-            for prompt, answer, grade in _prompts(group):
+            for prompt, answer, grade_line in _prompts(group):
                 lines += ['##### ' + prompt['title'], '']
                 lines += ['- ' + question for question in prompt['questions']]
                 lines += ['', '我的答案：' + answer, '']
-                if grade:
-                    lines += ['批改：' + grade, '']
+                if grade_line:
+                    lines += [grade_line, '']
+            stale = list(_stale_answers(group))
+            if stale:
+                lines += ['##### 已不在新版卡', '']
+                for pid, answer, grade_line in stale:
+                    item = f'- {pid}：{answer}'
+                    if grade_line:
+                        item += '｜' + grade_line
+                    lines.append(item)
+                lines.append('')
     return '\n'.join(lines)
 
 
@@ -79,11 +104,20 @@ def notes_html(groups, *, subs, card, shot_bytes) -> str:
             lines.append('</article>')
         if card and group.get('card'):
             lines.append('<h4>學習卡</h4>')
-            for prompt, answer, grade in _prompts(group):
+            for prompt, answer, grade_line in _prompts(group):
                 lines.append('<h5>' + escape(prompt['title']) + '</h5><ul>')
                 lines += ['<li>' + escape(question) + '</li>' for question in prompt['questions']]
                 lines += ['</ul><p>我的答案：' + escape(answer) + '</p>']
-                if grade:
-                    lines.append('<p>批改：' + escape(grade) + '</p>')
+                if grade_line:
+                    lines.append('<p>' + escape(grade_line) + '</p>')
+            stale = list(_stale_answers(group))
+            if stale:
+                lines.append('<h5>已不在新版卡</h5><ul>')
+                for pid, answer, grade_line in stale:
+                    parts = [escape(pid) + '：' + escape(answer)]
+                    if grade_line:
+                        parts.append(escape(grade_line))
+                    lines.append('<li>' + '｜'.join(parts) + '</li>')
+                lines.append('</ul>')
         lines.append('</section>')
     return '\n'.join([*lines, '</body></html>'])

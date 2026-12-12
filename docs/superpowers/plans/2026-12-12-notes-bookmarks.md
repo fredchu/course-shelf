@@ -55,7 +55,7 @@ type Note = {
 - `GET /api/cards/{vid}` → `{card: Card, version: number, answers: Record<string, {answer: string, answer_at: number, grade: string, grade_at: number, stale: boolean}>}`；沒卡 404。`stale`＝作答區已不在目前版本。
 - `PUT /api/cards/{vid}/answers/{prompt}`，body `{answer: string, answer_at: number}` → `{applied: boolean}`；沒卡 404；較新才寫。
 - 助手只讀：`GET /api/agent/notes?video=&course=&limit=`（預設 10，最多 200）、`GET /api/agent/card/{vid}`。
-- 助手寫入：`PUT /api/agent/cards/{vid}`（body＝Card，影片要存在）→ `{version}`；`PUT /api/agent/cards/{vid}/grades/{prompt}`（body `{grade: string}`，作答區要在目前版本）→ `{ok: true}`。
+- 助手寫入：`PUT /api/agent-write/cards/{vid}`（body＝Card，影片要存在）→ `{version}`；`PUT /api/agent-write/cards/{vid}/grades/{prompt}`（body `{grade: string}`，作答區要在目前版本）→ `{ok: true}`。
 
 **學習卡 Card**：照設計文件「學習卡通用格式」。驗證規則：`format == "course-shelf-card/1"`；`title` 非空字串；`segments` 非空；每段 `id` 合格且全卡（含 exercises）唯一、`start ≥ 0`、`end > start`、`title` 非空、`questions` 字串陣列、`beats` 選填 `{at ≥ 0, text}`、`hint` 選填字串；`exercises` 選填，每個 `id`、`title`、`body`、`questions`；`notes_md` 選填字串；整份 JSON 不超過 1 MB。不合格回 422，訊息寫出第一個錯在哪。
 

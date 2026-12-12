@@ -7,7 +7,7 @@ from fastapi import HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, StrictStr
 
-from .cards import card_data, prompt_ids, read_card, require_prompt_id
+from .cards import card_data, prompt_ids, read_card, require_prompt_id, require_utf8
 from .transcript import clock, merge_lines, parse_vtt, part_at, part_ranges
 
 BEFORE, AFTER = 180, 60
@@ -18,6 +18,13 @@ HELP = ('/api/agent/text/<id>?part=<n> 取整支或某段字幕；/api/agent/vid
 
 class GradeIn(BaseModel):
     grade: StrictStr
+
+
+def _iso_ms(ms):
+    try:
+        return datetime.fromtimestamp(ms / 1000).astimezone().isoformat(timespec='milliseconds')
+    except (ValueError, OverflowError, OSError):
+        return None
 
 
 def _hms(text):
@@ -153,7 +160,12 @@ def add_agent_routes(app, *, video_out, require_video, require_course, load_prog
                 cached[vid] = (cues_of(source), part_ranges(read_parts(source), None)) if source else (None, [])
             cues, ranges = cached[vid]
             index = part_at(ranges, note['at'])
-            part = {key: ranges[index][key] for key in ('number', 'title')} if index is not None else None
+            if index is not None:
+                part = {key: ranges[index][key] for key in ('number', 'title')}
+            elif not ranges and note['part_title']:
+                part = {'number': None, 'title': note['part_title']}
+            else:
+                part = None
             context_note = 'orphan' if vid not in catalog.videos else 'no_sub' if cues is None else None
             out.append(dict(
                 id=note['id'], video=vid, video_title=note['video_title'], course=note['course'],
@@ -162,7 +174,7 @@ def add_agent_routes(app, *, video_out, require_video, require_course, load_prog
                 shot_url=f"/api/notes/shot/{note['id']}.jpg" if note['shot'] == 'ok' else None,
                 context='\n'.join(merge_lines(cues, max(0, note['at'] - 60), note['at'] + 30)) if cues else '',
                 context_note=context_note,
-                created_at=datetime.fromtimestamp(note['created_at'] / 1000).astimezone().isoformat(timespec='milliseconds'),
+                created_at=_iso_ms(note['created_at']),
             ))
         return dict(notes=out, help=HELP)
 
@@ -170,15 +182,16 @@ def add_agent_routes(app, *, video_out, require_video, require_course, load_prog
     def get_card(vid: str):
         return card_data(app.state.store, vid)
 
-    @app.put('/api/agent/cards/{vid}')
+    @app.put('/api/agent-write/cards/{vid}')
     async def put_card(vid: str, request: Request):
         require_video(app.state.catalog, vid)
         data = await read_card(request)
         return dict(version=app.state.store.put_card(vid, data['title'], json.dumps(data, ensure_ascii=False)))
 
-    @app.put('/api/agent/cards/{vid}/grades/{prompt}')
+    @app.put('/api/agent-write/cards/{vid}/grades/{prompt}')
     def put_grade(vid: str, prompt: str, body: GradeIn):
         require_prompt_id(prompt)
+        require_utf8(body.grade)
         data = card_data(app.state.store, vid)
         if prompt not in prompt_ids(data['card']):
             raise HTTPException(404, 'Prompt not found in current card')

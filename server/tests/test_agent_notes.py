@@ -94,3 +94,18 @@ def test_agent_notes_limits(agent):
     assert len(agent.get('/api/agent/notes?limit=200').json()['notes']) == 200
     for value in ('0', '201', 'abc'):
         assert agent.get('/api/agent/notes?limit=' + value).status_code == 422
+
+
+def test_agent_notes_overflow_created_at_is_none(agent):
+    agent.app.state.store.put_note(note(id='note_huge', created_at=2**53))
+    response = agent.get('/api/agent/notes')
+    assert response.status_code == 200
+    assert response.json()['notes'][0]['created_at'] is None
+
+
+def test_agent_notes_part_fallback_when_no_ranges(agent):
+    agent.app.state.store.put_note(note(id='note_sec', video='second', part_title='段落快照', created_at=2000))
+    agent.app.state.store.put_note(note(id='note_orp', video='gone', part_title='孤兒段落', created_at=1000))
+    notes = agent.get('/api/agent/notes').json()['notes']
+    assert notes[0]['part'] == {'number': None, 'title': '段落快照'}
+    assert notes[1]['part'] == {'number': None, 'title': '孤兒段落'}
