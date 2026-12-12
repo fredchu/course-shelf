@@ -37,7 +37,7 @@ case $cmd in
   *) usage >&2; fail 64 "Unknown subcommand: $cmd" "未知的子指令：$cmd" ;;
 esac
 case $1 in ''|*[!A-Za-z0-9_-]*) fail 4 'Invalid video id' '無效的影片代號' ;; esac
-path=/api/agent/cards/$1
+path=/api/agent-write/cards/$1
 if [ "$cmd" = grade ]; then
   case $2 in ''|*[!A-Za-z0-9_-]*) fail 4 'Invalid prompt id' '無效的作答區代號' ;; esac
   [ "${#2}" -le 32 ] || fail 4 'Invalid prompt id length' '無效的作答區代號長度'

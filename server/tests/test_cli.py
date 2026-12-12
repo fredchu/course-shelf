@@ -185,7 +185,7 @@ def test_cards_import_and_invalid(server, tmp_path):
     '',
 ])
 def test_cards_grade_exact_roundtrip(server, tmp_path, grade):
-    api(server, '/api/agent/cards/first', dict(
+    api(server, '/api/agent-write/cards/first', dict(
         format='course-shelf-card/1', title='Card', segments=[
             dict(id='s1', start=0, end=60, title='Start', questions=[])]))
     api(server, '/api/cards/first/answers/s1', dict(answer='我的答案', answer_at=1000))
