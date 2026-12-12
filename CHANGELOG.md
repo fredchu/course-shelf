@@ -15,6 +15,8 @@
 
 - iPhone 上頁面開著時 AirPods 切換過來，之後播放時工具列就一直不收：瀏覽器把影片誤標成「連線投放中」，播放器因此一直顯示工具列。現在「連線中但其實沒有無線播放」會當成沒在投放。
   On iPhone, after AirPods switched over while the page was open, the controls never hid during playback: the browser wrongly marked the video as "connecting" to a remote target, which keeps the controls up. A "connecting" state with no wireless playback is now treated as disconnected.
+- iPhone 上鎖定畫面後聲音常常停掉：按播放時影片還沒靜音就開始播，iPhone 把剛起步的背景聲音中止了，背景聲音因此從沒播起來。現在先把影片靜音再叫背景聲音播，聲音檔也在進頁面時就先載入。
+  On iPhone, sound often stopped once the screen locked: the video started playing unmuted and iOS aborted the background audio that had just started, so it never played. The video is now muted before the background audio starts, and the audio file is loaded as soon as the page opens.
 
 ## 0.3.2 - 2026-12-11
 

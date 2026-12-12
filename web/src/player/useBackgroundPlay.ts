@@ -51,12 +51,16 @@ export function useBackgroundPlay(
       audio.playbackRate = v.playbackRate
     }
 
+    // 一進頁面就先載入聲音，第一次按播放時聲音才不會晚好幾秒才出來
+    if (dual) audio.src = src
+    // iPhone 同時只讓一個有聲音的播放器播：影片沒靜音就開始播，會把剛起步的聲音中止（AbortError，實機量過），
+    // 所以叫聲音播之前先把影片靜音；聲音播不起來再讓影片出聲
     const unlock = () => {
       if (unlocked || !dual) return
       unlocked = true
-      audio.src = src
       audio.currentTime = v.currentTime
-      void audio.play().then(() => { if (v.paused) audio.pause(); else follow() }, () => { unlocked = false })
+      v.muted = true
+      void audio.play().then(() => { if (v.paused) audio.pause(); else follow() }, () => { unlocked = false; v.muted = false })
     }
     // 跳轉時聲音先走、影片再追。iPhone 每次跳轉只留跳到的點之後的資料，倒轉跨過上次跳轉點就要重新下載；
     // 影片還要從前一張關鍵畫面解起，實機要 0.5～2.4 秒，聲音只要 0.05 秒。
