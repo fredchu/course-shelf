@@ -279,13 +279,13 @@ export function useBackgroundPlay(
     const revive = () => {
       revives += 1
       if (revives === 1) {
-        log(`畫面卡住，原地重跳${videoState()}`, v, audio)
+        log(`${t().logFrozenReseek}${videoState()}`, v, audio)
         usedLead = 0
         settle()
         chaseTo = audio.currentTime
         v.currentTime = audio.currentTime
       } else {
-        log(`畫面還卡著，停一下再播${videoState()}`, v, audio)
+        log(`${t().logFrozenRestart}${videoState()}`, v, audio)
         reviving = true
         v.pause()
         void v.play().catch(() => {}).finally(() => { reviving = false })
@@ -297,7 +297,7 @@ export function useBackgroundPlay(
       const playing = unlocked && !hidden() && !v.paused && !audio.paused && !v.seeking && !audio.seeking
       if (!playing || v.readyState < 3) still = 0
       else if ('requestVideoFrameCallback' in v) {
-        if (shown > 0) { if (revives) log(`畫面恢復（救了 ${revives} 次）`, v, audio); still = 0; revives = 0 }
+        if (shown > 0) { if (revives) log(t().logFrozenRecovered(revives), v, audio); still = 0; revives = 0 }
         else if (++still >= 2 && revives < 2) { still = 0; revive() }
       }
       if (!logging() || !playing) return
