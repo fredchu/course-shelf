@@ -139,9 +139,14 @@ def test_answers_survive_new_version_and_stale_flag(client):
     answers = client.get('/api/cards/first').json()['answers']
     assert answers['s1']['stale'] is True and answers['s1']['answer'] == '留下'
     assert answers['s1']['grade'] == '回饋'
-    # Answers to prompts not in the current card must be rejected with 404.
-    assert client.put('/api/cards/first/answers/old', json=dict(answer='舊題', answer_at=2)).status_code == 404
-    assert client.put('/api/cards/first/answers/s1', json=dict(answer='舊題', answer_at=2)).status_code == 404
+    # Offline answers for prompts not in the current card are still accepted when the video has a card,
+    # and appear as stale in GET /api/cards/{vid}.
+    assert client.put('/api/cards/first/answers/old', json=dict(answer='舊題', answer_at=2)).json() == {'applied': True}
+    assert client.put('/api/cards/first/answers/s1', json=dict(answer='離線更新', answer_at=2)).json() == {'applied': True}
+    answers = client.get('/api/cards/first').json()['answers']
+    assert answers['old']['stale'] is True and answers['old']['answer'] == '舊題'
+    assert answers['s1']['stale'] is True and answers['s1']['answer'] == '離線更新'
+    assert client.put('/api/cards/second/answers/old', json=dict(answer='無卡', answer_at=2)).status_code == 404
     client.put('/api/agent-write/cards/first', json=card())
     assert client.get('/api/agent/card/first').json()['answers']['s1']['stale'] is False
 
@@ -158,3 +163,13 @@ def test_grade_requires_prompt_in_card(client, monkeypatch):
         assert client.put(path + prompt, json=dict(grade='建議')).json() == {'ok': True}
         answer = client.get('/api/cards/first').json()['answers'][prompt]
         assert answer == dict(answer='', answer_at=0, grade='建議', grade_at=1234500, stale=False)
+
+
+def test_answer_and_grade_nul_and_length_422(client):
+    client.put('/api/agent-write/cards/first', json=card())
+    assert client.put('/api/cards/first/answers/s1', json=dict(answer='a\x00b', answer_at=1)).status_code == 422
+    assert client.put('/api/agent-write/cards/first/grades/s1', json=dict(grade='a\x00b')).status_code == 422
+    assert client.put('/api/cards/first/answers/s1', json=dict(answer='x' * 100_000, answer_at=2)).status_code == 200
+    assert client.put('/api/cards/first/answers/s1', json=dict(answer='x' * 100_001, answer_at=3)).status_code == 422
+    assert client.put('/api/agent-write/cards/first/grades/s1', json=dict(grade='y' * 100_000)).status_code == 200
+    assert client.put('/api/agent-write/cards/first/grades/s1', json=dict(grade='y' * 100_001)).status_code == 422

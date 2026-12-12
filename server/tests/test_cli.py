@@ -112,8 +112,25 @@ def stub():
                 status, body = 200, jpeg
             elif self.path.startswith('/api/agent/notes?'):
                 status, body = 200, b'{"notes": []}'
+            elif self.path == '/api/agent/card/bad500':
+                status, body = 500, b'\xff\xfe\nbad'
             else:
                 status, body = 404, b'{"detail": "Screenshot not found"}'
+            self.send_response(status)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_PUT(self):
+            requests.append(self.path)
+            length = int(self.headers.get('Content-Length', 0))
+            if length:
+                self.rfile.read(length)
+            if self.path == '/api/agent-write/cards/bad400':
+                status, body = 400, b'{"detail": "Bad request"}'
+            elif self.path == '/api/agent-write/cards/bad500':
+                status, body = 500, b'\xff\xfe\nbad'
+            else:
+                status, body = 501, b'Not Implemented'
             self.send_response(status)
             self.end_headers()
             self.wfile.write(body)
@@ -181,7 +198,7 @@ def test_cards_import_and_invalid(server, tmp_path):
 
 @pytest.mark.parametrize('grade', [
     '引文 "quoted" \\ path\n第二行\n\n',
-    ''.join(chr(i) for i in range(32)) + '"\\繁體中文',
+    ''.join(chr(i) for i in range(1, 32)) + '"\\繁體中文',
     '',
 ])
 def test_cards_grade_exact_roundtrip(server, tmp_path, grade):
@@ -217,3 +234,28 @@ def test_cli_config_and_env_precedence(stub, tmp_path, cli):
     env['COURSE_SHELF_URL'] = 'http://127.0.0.1:1'
     result = subprocess.run(['sh', str(cli), *args], capture_output=True, text=True, env=env)
     assert result.returncode == 2
+
+
+def test_cards_grade_nul_rejected(server, tmp_path):
+    api(server, '/api/agent-write/cards/first', dict(
+        format='course-shelf-card/1', title='Card', segments=[
+            dict(id='s1', start=0, end=60, title='Start', questions=[])]))
+    file = tmp_path / 'nul.md'
+    file.write_bytes(b'ok\x00bad')
+    result = run(server, 'grade', 'first', 's1', str(file), cli=CARDS_CLI)
+    assert result.returncode == 4
+
+
+def test_cli_http_400_and_invalid_utf8_errors(stub, tmp_path):
+    url, _, _ = stub
+    file = tmp_path / 'card.json'
+    file.write_text('{}')
+    result = run(url, 'import', 'bad400', str(file), cli=CARDS_CLI)
+    assert result.returncode == 4 and 'Bad request' in result.stderr
+
+    env = dict(os.environ, COURSE_SHELF_URL=url, XDG_CONFIG_HOME='/nonexistent')
+    res_cards = subprocess.run(['sh', str(CARDS_CLI), 'import', 'bad500', str(file)], capture_output=True, env=env)
+    assert res_cards.returncode == 5 and b'Illegal byte sequence' not in res_cards.stderr
+
+    res_read = subprocess.run(['sh', str(CLI), 'card', 'bad500'], capture_output=True, env=env)
+    assert res_read.returncode == 5 and b'Illegal byte sequence' not in res_read.stderr

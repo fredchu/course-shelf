@@ -4,6 +4,7 @@ import type { Note, VideoDetail } from '../api'
 import { clock } from '../format'
 import { useT } from '../i18n'
 import { removeNote, requestShot, saveNote, useNotes, usePendingCount, useStorageFailed } from '../notes'
+import { applyDraft, toggleNoteScope } from './notesEdit'
 
 export function BookmarkButton({ onClick, persistent = false }: { onClick: () => void; persistent?: boolean }) {
   const messages = useT()
@@ -34,15 +35,19 @@ function NoteRow({ note, parts = [] }: { note: Note; parts: VideoDetail['parts']
   latest.current = note
   const draft = useRef<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const flush = () => {
+  const flush = (): Note => {
     clearTimeout(timer.current)
-    if (draft.current === null) return
     const value = draft.current
     draft.current = null
-    if (!latest.current.deleted && value !== latest.current.text) saveNote({ ...latest.current, text: value })
+    const updated = applyDraft(latest.current, value)
+    if (updated) {
+      latest.current = updated
+      saveNote(updated)
+    }
+    return latest.current
   }
   // # ponytail: 單欄 800 ms 防抖即可；離線排隊與衝突合併沿用 notes.ts。
-  useEffect(() => () => flush(), [])
+  useEffect(() => () => { flush() }, [])
   const part = parts.filter(p => p.start <= note.at).at(-1) ?? parts[0]
   const jump = () => {
     const v = document.querySelector<HTMLVideoElement>('.watch-stage video')
@@ -56,12 +61,14 @@ function NoteRow({ note, parts = [] }: { note: Note; parts: VideoDetail['parts']
     beyond_end: messages.noteShotBeyondEnd, ffmpeg: messages.noteShotFfmpeg } as Record<string, string>)[note.shot_error] ?? messages.noteShotUnknown
   return <li className="note-row">
     <div className="note-heading"><button type="button" className="note-time num" onClick={jump}>{clock(note.at)}</button><span>{note.part_title}</span></div>
-    {editing ? <textarea autoFocus aria-label={messages.editNote} value={text} onChange={e => {
-      setText(e.target.value)
-      draft.current = e.target.value
-      clearTimeout(timer.current)
-      timer.current = setTimeout(flush, 800)
-    }} onBlur={() => { flush(); setEditing(false) }} />
+    {editing ? <textarea autoFocus aria-label={messages.editNote} value={text}
+      onFocus={e => { const len = e.currentTarget.value.length; e.currentTarget.setSelectionRange(len, len) }}
+      onChange={e => {
+        setText(e.target.value)
+        draft.current = e.target.value
+        clearTimeout(timer.current)
+        timer.current = setTimeout(flush, 800)
+      }} onBlur={() => { flush(); setEditing(false) }} />
       : <button type="button" className={`note-text${note.text ? '' : ' is-empty'}`} aria-label={messages.editNote}
         onClick={() => { setText(note.text); setEditing(true) }}>{note.text || messages.bookmark}</button>}
     {note.shot === 'ok' && <img className="note-shot" loading="lazy" src={`/api/notes/shot/${encodeURIComponent(note.id)}.jpg?v=${note.updated_at}`} alt={messages.noteShotAlt(clock(note.at))} />}
@@ -69,8 +76,10 @@ function NoteRow({ note, parts = [] }: { note: Note; parts: VideoDetail['parts']
     <div className="note-actions">
       {note.shot !== 'ok' && <button type="button" onClick={() => requestShot(note.id)}>{note.shot === 'failed' ? messages.noteRetry : messages.noteShot}</button>}
       {part && <button type="button" aria-pressed={note.scope === 'part'} onClick={() => {
-        flush()
-        saveNote({ ...latest.current, ...(note.scope === 'part' ? { scope: 'time' } : { scope: 'part', at: part.start, part_title: part.title }) })
+        const current = flush()
+        const next = toggleNoteScope(current, part)
+        latest.current = next
+        saveNote(next)
       }}>{messages.noteWholePart}</button>}
       {confirm ? <div className="note-confirm"><span>{messages.noteDeleteConfirm}</span>
         <button type="button" className="note-delete" onClick={() => { clearTimeout(timer.current); draft.current = null; removeNote(latest.current) }}>{messages.delete}</button>

@@ -143,8 +143,10 @@ function WatchPanels({ video }: { video: VideoDetail }) {
     ...(video.has_card ? [{ id: 'card', label: messages.learningCard }] : []),
   ]
   const [active, setActive] = useState(tabs[0].id)
+  const hasTabs = tabs.length > 1
+  const panelProps = (id: string) => hasTabs ? { role: 'tabpanel' as const, 'aria-labelledby': `tab-${id}` } : {}
   return <div className="watch-panels">
-    {tabs.length > 1 && <div className="watch-tabs" data-bg-ignore role="tablist" aria-label={messages.lesson}>
+    {hasTabs && <div className="watch-tabs" data-bg-ignore role="tablist" aria-label={messages.lesson}>
       {tabs.map(tab => <button key={tab.id} type="button" role="tab" id={`tab-${tab.id}`} aria-controls={`panel-${tab.id}`}
         aria-selected={active === tab.id} tabIndex={active === tab.id ? 0 : -1} onClick={() => setActive(tab.id)} onKeyDown={e => {
           const index = tabs.findIndex(item => item.id === tab.id)
@@ -156,9 +158,9 @@ function WatchPanels({ video }: { video: VideoDetail }) {
           document.getElementById(`tab-${tabs[next].id}`)?.focus()
         }}>{tab.label}</button>)}
     </div>}
-    {video.parts?.length ? <div id="panel-parts" className={`watch-panel${active === 'parts' ? ' is-active' : ''}`}><Parts parts={video.parts} /></div> : null}
-    <div id="panel-notes" className={`watch-panel${active === 'notes' ? ' is-active' : ''}`}><NotesPanel video={video} /></div>
-    {video.has_card && <div id="panel-card" className={`watch-panel${active === 'card' ? ' is-active' : ''}`} data-card-slot data-bg-ignore><CardPanel video={video} /></div>}
+    {video.parts?.length ? <div id="panel-parts" {...panelProps('parts')} className={`watch-panel${active === 'parts' ? ' is-active' : ''}`}><Parts parts={video.parts} /></div> : null}
+    <div id="panel-notes" {...panelProps('notes')} className={`watch-panel${active === 'notes' ? ' is-active' : ''}`}><NotesPanel video={video} /></div>
+    {video.has_card && <div id="panel-card" {...panelProps('card')} className={`watch-panel${active === 'card' ? ' is-active' : ''}`} data-card-slot data-bg-ignore><CardPanel video={video} /></div>}
   </div>
 }
 

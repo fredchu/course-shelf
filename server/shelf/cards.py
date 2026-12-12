@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, StrictStr
 
 PROMPT_ID = re.compile(r'[A-Za-z0-9_-]{1,32}')
 MAX_TIMESTAMP_MS = 4102444800000  # 2100-01-01T00:00:00Z
+MAX_TEXT_LEN = 100_000
 
 
 def validate_card(data) -> str | None:
@@ -105,6 +106,10 @@ async def read_card(request: Request):
 
 
 def require_utf8(value: str) -> None:
+    if '\x00' in value:
+        raise HTTPException(422, 'Text must not contain NUL characters')
+    if len(value) > MAX_TEXT_LEN:
+        raise HTTPException(422, f'Text must not exceed {MAX_TEXT_LEN} characters')
     try:
         value.encode('utf-8')
     except UnicodeEncodeError as exc:
@@ -125,7 +130,6 @@ def add_card_routes(app, *, require_video):
     def put_answer(vid: str, prompt: str, body: AnswerIn):
         require_prompt_id(prompt)
         require_utf8(body.answer)
-        data = card_data(app.state.store, vid)
-        if prompt not in prompt_ids(data['card']):
-            raise HTTPException(404, 'Prompt not found in current card')
+        if app.state.store.card(vid) is None:
+            raise HTTPException(404, 'Card not found')
         return dict(applied=app.state.store.put_answer(vid, prompt, body.answer, body.answer_at))
