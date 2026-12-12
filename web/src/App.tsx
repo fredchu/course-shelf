@@ -8,6 +8,7 @@ import { Saved } from './pages/Saved'
 import { Favorites } from './pages/Favorites'
 import { href, onLink, useRoute } from './router'
 import { useSaved } from './offline'
+import { flushNotes } from './notes'
 import { reloadOnce } from './reloadOnce'
 import { UpdateBanner } from './UpdateBanner'
 import { LoadFailed } from './LoadFailed'
@@ -23,6 +24,12 @@ function lastHome(): HomeData | null {
 }
 
 export function App() {
+  useEffect(() => {
+    const flush = () => { void flushNotes() }
+    flush()
+    window.addEventListener('online', flush)
+    return () => window.removeEventListener('online', flush)
+  }, [])
   const messages = useT()
   const route = useRoute()
   // 離線優先（仿並讀 Tandem）：先拿手機裡上次的首頁資料馬上顯示，網路回來再換成新的
