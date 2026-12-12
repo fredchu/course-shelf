@@ -103,16 +103,18 @@ kbd {
 .bglog { margin-top: 8px; font-size: 12px; }
 .bglog pre { margin: 6px 0 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; font: 12px/1.5 var(--num, monospace); }
 
-/* 有段落、視窗夠寬、沒開劇院模式：段落排在影片右邊，跟影片一樣高，太長就在自己裡面捲。
-   contain: size 讓段落不撐高那一列，列高只由影片決定 */
+/* 寬螢幕的右欄由段落與備註共用，每張卡自行捲動；列高由影片決定。 */
 @media (min-width: 1200px) and (pointer: fine) {
-  html:not(.theater) .page.watch.has-parts { max-width: 1600px; grid-template-columns: minmax(0, 1fr) clamp(270px, 24vw, 340px); column-gap: var(--gap); }
-  html:not(.theater) .watch.has-parts > * { grid-column: 1 / -1; }
+  html:not(.theater) .page.watch { max-width: 1600px; grid-template-columns: minmax(0, 1fr) clamp(270px, 24vw, 340px); column-gap: var(--gap); }
+  html:not(.theater) .watch > * { grid-column: 1 / -1; }
   /* 下排借書卡與快捷鍵的分欄跟上排的段落欄對齊 */
-  html:not(.theater) .watch.has-parts > .watch-below { grid-template-columns: minmax(0, 1fr) clamp(270px, 24vw, 340px); }
-  html:not(.theater) .watch.has-parts > .watch-stage { grid-column: 1; grid-row: 2; }
-  html:not(.theater) .watch.has-parts > .parts { grid-column: 2; grid-row: 2; align-self: stretch; contain: size; overflow-y: auto; overscroll-behavior: contain; }
-  html:not(.theater) .watch.has-parts > .parts h2 { position: sticky; top: -14px; z-index: 1; background: inherit; padding-top: 14px; margin-top: -14px; }
+  html:not(.theater) .watch > .watch-below { grid-template-columns: minmax(0, 1fr) clamp(270px, 24vw, 340px); }
+  html:not(.theater) .watch > .watch-stage { grid-column: 1; grid-row: 2; }
+  html:not(.theater) .watch > .watch-panels { grid-column: 2; grid-row: 2; contain: size; min-height: 0; }
+  html:not(.theater) .watch-panels > .watch-panel { flex: 1; min-height: 0; overflow: hidden; }
+  html:not(.theater) .watch-panel > .card { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+  html:not(.theater) .watch-panels [data-card-slot] { flex: none; }
+  html:not(.theater) .watch-panels .parts h2 { position: sticky; top: -14px; z-index: 1; background: inherit; padding-top: 14px; margin-top: -14px; }
 }
 
 /* 劇院模式：只在電腦生效。側欄收起、影片撐滿視窗寬度（高度最多一個畫面），標題與其他內容排在影片下面 */
@@ -150,4 +152,18 @@ kbd {
   :is(html.theater .watch, .stage.is-fs, :fullscreen) .paused-part {
     font-size: clamp(16px, 1.35vw, 24px); padding: 6px 14px; max-width: min(600px, 80%);
   }
+}
+
+/* 書籤留在控制列；手機另有常駐鈕，不佔用上排四顆控制鍵。 */
+.bookmark-persistent { display: none; }
+.watch-panels { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.watch-panel { min-width: 0; }
+.watch-tabs { display: none; }
+@media (max-width: 900px), (pointer: coarse) {
+  .watch .vjs-skin .bookmark-button { grid-area: 3 / 4; min-width: 44px; min-height: 44px; }
+  .watch-stage .bookmark-persistent { display: flex; width: calc(100% - 32px); margin: 12px 16px 0; background: var(--paper); }
+  .watch-tabs { display: flex; border-bottom: 1.5px solid var(--manila-ink); }
+  .watch-tabs button { flex: 1; min-height: 44px; padding: 8px; border: 0; background: transparent; color: var(--ink); font: 600 15px var(--sans); cursor: pointer; }
+  .watch-tabs button[aria-selected='true'] { background: var(--manila); box-shadow: inset 0 -3px var(--green); }
+  .watch-panel:not(.is-active) { display: none; }
 }
