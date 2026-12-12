@@ -255,9 +255,19 @@ export function useBackgroundPlay(
     for (const name of audioEvents) audio.addEventListener(name, onAudioEvent)
 
     // 量影音差：紀錄打開時，兩邊都在播就每秒記一次「聲音減影片」幾秒，另外每 5 秒把紀錄送回伺服器
+    // 播放位置是播放器自己報的，畫面有沒有真的換格要另外數：每秒實際畫出幾格、最後一格是影片第幾秒
+    let frames = 0, lastFrame = -1, frameHandle = 0
+    const countFrame = (_: number, meta: VideoFrameCallbackMetadata) => {
+      frames++; lastFrame = meta.mediaTime
+      frameHandle = v.requestVideoFrameCallback(countFrame)
+    }
+    if ('requestVideoFrameCallback' in v) frameHandle = v.requestVideoFrameCallback(countFrame)
     const meter = window.setInterval(() => {
+      const shown = frames
+      frames = 0
       if (!logging() || !unlocked || hidden() || v.paused || audio.paused || v.seeking || audio.seeking) return
-      log(t().logGap((audio.currentTime - v.currentTime).toFixed(3)), v, audio)
+      const frameNote = 'requestVideoFrameCallback' in v ? ` ▣${shown}@${lastFrame.toFixed(1)}` : ''
+      log(t().logGap((audio.currentTime - v.currentTime).toFixed(3)) + frameNote, v, audio)
     }, 1000)
     const sender = window.setInterval(() => sendLog(false), 5000)
 
@@ -315,6 +325,7 @@ export function useBackgroundPlay(
       clearTimeout(settleTimer)
       clearTimeout(startTimer)
       clearInterval(meter)
+      if (frameHandle && 'cancelVideoFrameCallback' in v) v.cancelVideoFrameCallback(frameHandle)
       clearInterval(sender)
       sendLog(true)
       bar.disconnect()
