@@ -11,9 +11,10 @@ const parseCache = new Map<string, { raw: string | null; value: unknown }>()
 const memNotes: Record<string, Note> = Object.create(null)
 const memQueue: Record<string, Note> = Object.create(null)
 const memShots = new Set<string>()
-const memAnswers: Record<string, Record<string, LocalAnswer>> = Object.create(null)
+const droppedShots = new Set<string>()
+const memAnswers: Record<string, LocalCardEntry> = Object.create(null)
 const memCardBodies: Record<string, Card> = Object.create(null)
-let storageFailed = false
+let lastWriteSucceeded = true
 let memRev = 0
 
 function readRaw(key: string): string | null {
@@ -45,11 +46,11 @@ function notify() { listeners.forEach(listener => listener()) }
 function store(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value))
-    storageFailed = false
-    notify()
+    lastWriteSucceeded = true
+    queueMicrotask(notify)
     return true
   } catch {
-    storageFailed = true
+    lastWriteSucceeded = false
     memRev += 1
     notify()
     return false
@@ -87,24 +88,21 @@ function queue(): Record<string, Note> {
 }
 function shots(): string[] {
   const base = readCached<string[]>('notes.shots', [])
-  return memShots.size ? [...new Set([...base, ...memShots])] : base
+  return [...new Set([...base, ...memShots])].filter(id => !droppedShots.has(id))
 }
 function cards(): Record<string, LocalCardEntry> {
   const base = readCached<Record<string, LocalCardEntry>>('answers.v1', {}, true)
   if (!hasKeys(memAnswers)) return base
   const merged = cloneRecord(base)
-  for (const [video, answers] of Object.entries(memAnswers)) {
-    const entry = merged[video]
-    const nextAnswers: Record<string, LocalAnswer> = Object.assign(Object.create(null), entry?.answers)
-    for (const [prompt, answer] of Object.entries(answers)) {
-      if (!nextAnswers[prompt] || answer.answer_at >= nextAnswers[prompt].answer_at) nextAnswers[prompt] = answer
-    }
-    merged[video] = { ...(entry?.version !== undefined ? { version: entry.version } : {}), answers: nextAnswers }
-  }
+  Object.assign(merged, memAnswers)
   return merged
 }
 function cardBody(video: string): Card | undefined {
-  return readCached<Card | null>(`card.${video}`, null) ?? memCardBodies[video]
+  return memCardBodies[video] ?? readCached<Card | null>(`card.${video}`, null) ?? undefined
+}
+
+export function hasLocalCard(video: string): boolean {
+  return !!cardBody(video)
 }
 
 function subscribe(listener: () => void) {
@@ -118,7 +116,8 @@ function snapshot() {
 }
 function useLocal() { useSyncExternalStore(subscribe, snapshot) }
 export function useStorageFailed(): boolean {
-  return useSyncExternalStore(subscribe, () => storageFailed)
+  return useSyncExternalStore(subscribe, () => !lastWriteSucceeded || hasKeys(memNotes) || hasKeys(memQueue)
+    || memShots.size > 0 || hasKeys(memAnswers) || hasKeys(memCardBodies))
 }
 
 function mergeNotes(incoming: Note[]) {
@@ -154,7 +153,9 @@ export function saveNote(note: Note): void {
   const next: Note = {
     ...note,
     // 截圖狀態由伺服器維護，不讓舊的呼叫端物件蓋掉。
-    ...(existing ? { shot: existing.shot, shot_error: existing.shot_error } : {}),
+    ...(existing ? existing.at !== note.at || existing.video !== note.video
+      ? { shot: 'none', shot_error: '' }
+      : { shot: existing.shot, shot_error: existing.shot_error } : {}),
     updated_at: Math.max(Date.now(), note.updated_at, (existing?.updated_at ?? -1) + 1),
   }
   const nextQueue = cloneRecord(queue())
@@ -172,6 +173,7 @@ export function removeNote(note: Note): void { saveNote({ ...note, deleted: true
 export function requestShot(id: string): void {
   const note = notes()[id]
   if (!note || note.deleted) return
+  droppedShots.delete(id)
   const nextShots = [...new Set([...shots(), id])]
   if (store('notes.shots', nextShots)) memShots.clear()
   else memShots.add(id)
@@ -212,8 +214,7 @@ export function saveAnswer(video: string, prompt: string, text: string): void {
   if (store('answers.v1', local)) {
     clearRecord(memAnswers)
   } else {
-    if (!memAnswers[video]) memAnswers[video] = Object.create(null)
-    memAnswers[video][prompt] = entry
+    memAnswers[video] = local[video]
   }
   void flushNotes()
 }
@@ -228,16 +229,19 @@ function mergeCard(video: string, data: CardData) {
       ...(answer.grade_at > (server?.grade_at ?? -1)
         ? { grade: answer.grade, grade_at: answer.grade_at }
         : { grade: server.grade, grade_at: server.grade_at }),
-      pending: answer.pending,
+      pending: !server || answer.answer_at > server.answer_at ? answer.pending : undefined,
     }
   }
   const ids = new Set([...data.card.segments, ...(data.card.exercises ?? [])].map(item => item.id))
   for (const [id, answer] of Object.entries(answers)) answers[id] = { ...answer, stale: !ids.has(id) }
-  // 卡片本體另外存在 card.<video>，空間不足時靜默略過。
-  memCardBodies[video] = data.card
-  try { localStorage.setItem(`card.${video}`, JSON.stringify(data.card)) } catch { memRev += 1 }
+  // # ponytail: 卡片本體獨立快取；容量不足先留記憶體，需跨重啟保存時再改 IndexedDB。
+  if (store(`card.${video}`, data.card)) delete memCardBodies[video]
+  else memCardBodies[video] = data.card
   local[video] = { version: data.version, answers }
   if (store('answers.v1', local)) clearRecord(memAnswers)
+  else memAnswers[video] = local[video]
+  memRev += 1
+  notify()
 }
 export function useCard(video: string): CardData | null {
   useSyncExternalStore(subscribe, () => `${readRaw('answers.v1') ?? ''}${SEP}${readRaw(`card.${video}`) ?? ''}${SEP}${memRev}`)
@@ -258,6 +262,15 @@ function isNetworkError(error: unknown): boolean {
   const name = (error as { name?: string } | null)?.name
   return name === 'AbortError' || name === 'TimeoutError'
 }
+function dropShot(id: string) {
+  memShots.delete(id)
+  droppedShots.add(id)
+  if (store('notes.shots', shots())) {
+    memShots.clear()
+    droppedShots.clear()
+  }
+  memRev += 1
+}
 let flushing: Promise<void> | null = null
 export function flushNotes(): Promise<void> {
   if (flushing) return flushing
@@ -270,12 +283,13 @@ export function flushNotes(): Promise<void> {
         try {
           const result = await api.putNote(note)
           mergeNotes([result.note])
-          if (memQueue[note.id]?.updated_at === note.updated_at) {
+          if (note.deleted && !result.note.deleted) continue
+          if (memQueue[note.id] && memQueue[note.id].updated_at <= note.updated_at) {
             delete memQueue[note.id]
             memRev += 1
           }
           const current = cloneRecord(queue())
-          if (current[note.id]?.updated_at === note.updated_at) {
+          if (current[note.id] && current[note.id].updated_at <= note.updated_at) {
             delete current[note.id]
             if (store('notes.queue', current)) clearRecord(memQueue)
           } else {
@@ -290,21 +304,21 @@ export function flushNotes(): Promise<void> {
       if (shot) {
         attempted.add(`s:${shot}`)
         try {
-          if (!notes()[shot]?.deleted) {
+          const requested = notes()[shot]
+          if (requested && !requested.deleted) {
             const result = await api.requestShot(shot)
             const local = cloneRecord(notes())
-            if (local[shot]) {
+            if (local[shot] && !local[shot].deleted && local[shot].at === requested.at && local[shot].video === requested.video) {
               const updated = { ...local[shot], ...result }
               local[shot] = updated
               if (store('notes.v1', local)) clearRecord(memNotes)
               else memNotes[shot] = updated
             }
           }
-          memShots.delete(shot)
-          const nextShots = shots().filter(id => id !== shot)
-          if (store('notes.shots', nextShots)) memShots.clear()
+          dropShot(shot)
         } catch (error) {
-          if (isNetworkError(error)) break
+          if (error instanceof HttpError && (error.status === 404 || error.status === 409)) dropShot(shot)
+          else if (isNetworkError(error)) break
         }
         continue
       }
@@ -315,10 +329,10 @@ export function flushNotes(): Promise<void> {
       attempted.add(JSON.stringify([answer.video, answer.prompt, answer.answer_at]))
       try {
         await api.saveAnswer(answer.video, answer.prompt, answer.answer, answer.answer_at)
-        const memEntry = memAnswers[answer.video]?.[answer.prompt]
+        const memEntry = memAnswers[answer.video]?.answers[answer.prompt]
         if (memEntry?.answer_at === answer.answer_at) {
           const { pending: _p, ...rest } = memEntry
-          memAnswers[answer.video][answer.prompt] = rest
+          memAnswers[answer.video].answers[answer.prompt] = rest
           memRev += 1
         }
         const local = cloneRecord(cards())
@@ -330,6 +344,7 @@ export function flushNotes(): Promise<void> {
           nextAnswers[answer.prompt] = rest
           local[answer.video] = { ...card, answers: nextAnswers }
           if (store('answers.v1', local)) clearRecord(memAnswers)
+          else memAnswers[answer.video] = local[answer.video]
         } else {
           notify()
         }
@@ -337,6 +352,6 @@ export function flushNotes(): Promise<void> {
         if (isNetworkError(error)) break
       }
     }
-  })().finally(() => { flushing = null })
+  })().finally(() => { flushing = null; notify() })
   return flushing
 }

@@ -4,8 +4,10 @@ import { clock } from '../format'
 import { useT } from '../i18n'
 import { saveAnswer, useCard, usePendingCount, useStorageFailed } from '../notes'
 
-export function currentSegment(segments: Card['segments'], time: number) {
-  return segments.filter(segment => segment.start <= time + 0.5).at(-1) ?? segments[0]
+export function currentSegment(segments: Card['segments'], time: number, editing: string | null = null) {
+  // # ponytail: 編輯期間固定一段，失焦才跟隨播放；需要多人草稿時再加入獨立編輯工作階段。
+  return segments.find(segment => segment.id === editing)
+    ?? segments.filter(segment => segment.start <= time + 0.5).at(-1) ?? segments[0]
 }
 
 export function CardPanel({ video }: { video: VideoDetail }) {
@@ -13,6 +15,7 @@ export function CardPanel({ video }: { video: VideoDetail }) {
   const data = useCard(video.id)
   const pending = usePendingCount()
   const storageFailed = useStorageFailed()
+  const [editing, setEditing] = useState<string | null>(null)
   const [all, setAll] = useState(false)
   const [time, setTime] = useState(() => document.querySelector<HTMLVideoElement>('.watch-stage video')?.currentTime ?? 0)
   useEffect(() => {
@@ -23,7 +26,7 @@ export function CardPanel({ video }: { video: VideoDetail }) {
     document.addEventListener('timeupdate', tick, true)
     return () => document.removeEventListener('timeupdate', tick, true)
   }, [])
-  const segment = data && currentSegment(data.card.segments, time)
+  const segment = data && currentSegment(data.card.segments, time, editing)
   const jump = (at: number) => {
     const player = document.querySelector<HTMLVideoElement>('.watch-stage video')
     if (!player) return
@@ -46,12 +49,12 @@ export function CardPanel({ video }: { video: VideoDetail }) {
         </button>)}
         {item.hint && <p className="card-hint">{item.hint}</p>}
         <ol>{item.questions.map((question, index) => <li key={index}>{question}</li>)}</ol>
-        <AnswerBox video={video.id} prompt={item.id} answer={data.answers[item.id]} />
+        <AnswerBox onEditing={setEditing} video={video.id} prompt={item.id} answer={data.answers[item.id]} />
       </section>)}
       {all && data.card.exercises?.map(item => <section className="card-prompt" key={item.id}>
         <h3>{item.title}</h3><Paragraphs text={item.body} />
         <ol>{item.questions.map((question, index) => <li key={index}>{question}</li>)}</ol>
-        <AnswerBox video={video.id} prompt={item.id} answer={data.answers[item.id]} />
+        <AnswerBox onEditing={setEditing} video={video.id} prompt={item.id} answer={data.answers[item.id]} />
       </section>)}
       {Object.values(data.answers).some(answer => answer.stale) && <section className="card-stale">
         <h3>{messages.cardStale}</h3>
@@ -60,6 +63,7 @@ export function CardPanel({ video }: { video: VideoDetail }) {
           <Grade answer={answer} />
         </section>)}
       </section>}
+      {all && data.card.notes_md && <Paragraphs text={data.card.notes_md} />}
     </>}
   </aside>
 }
@@ -75,7 +79,7 @@ function Grade({ answer }: { answer?: CardAnswers[string] }) {
   </div> : null
 }
 
-function AnswerBox({ video, prompt, answer }: { video: string; prompt: string; answer?: CardAnswers[string] }) {
+function AnswerBox({ video, prompt, answer, onEditing }: { video: string; prompt: string; answer?: CardAnswers[string]; onEditing: (prompt: string | null) => void }) {
   const messages = useT()
   const [draft, setDraft] = useState<string | null>(null)
   const pending = useRef<string | null>(null)
@@ -91,11 +95,12 @@ function AnswerBox({ video, prompt, answer }: { video: string; prompt: string; a
   // # ponytail: 沿用單欄 800 ms 防抖；多人即時編輯需求出現時再升級草稿合併。
   useEffect(() => () => flush(), [video, prompt])
   return <div className="card-answer"><label>{messages.cardAnswer}
-    <textarea value={draft ?? answer?.answer ?? ''} onChange={event => {
+    <textarea value={draft ?? answer?.answer ?? ''} onFocus={() => onEditing(prompt)} onChange={event => {
+      onEditing(prompt)
       setDraft(event.target.value)
       pending.current = event.target.value
       clearTimeout(timer.current)
       timer.current = setTimeout(() => { flush(); setDraft(null) }, 800)
-    }} onBlur={() => { flush(); setDraft(null) }} />
+    }} onBlur={() => { flush(); setDraft(null); onEditing(null) }} />
   </label><Grade answer={answer} /></div>
 }

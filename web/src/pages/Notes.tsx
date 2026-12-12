@@ -4,7 +4,7 @@ import type { Note } from '../api'
 import { Label } from '../components/Marks'
 import { clock } from '../format'
 import { useT } from '../i18n'
-import { useNotes, usePendingCount, useStorageFailed } from '../notes'
+import { removeNote, useNotes, usePendingCount, useStorageFailed } from '../notes'
 import { href, onLink } from '../router'
 
 type ExportTarget = { kind: 'course' | 'video'; id: string; title: string }
@@ -16,6 +16,7 @@ export function Notes() {
   const notes = useNotes('')
   const pending = usePendingCount()
   const storageFailed = useStorageFailed()
+  const [deleteId, setDeleteId] = useState<string | null>(null)
   const [selectedCourse, setSelectedCourse] = useState('')
   const [exportTarget, setExportTarget] = useState<ExportTarget | null>(null)
   const [subs, setSubs] = useState(false)
@@ -180,6 +181,12 @@ export function Notes() {
                               alt={messages.noteShotAlt(clock(note.at))}
                             />
                           )}
+                          {note.orphan && <div className="note-actions" data-bg-ignore>
+                            {deleteId === note.id ? <div className="note-confirm"><span>{messages.noteDeleteConfirm}</span>
+                              <button type="button" className="note-delete" onClick={() => { removeNote(note); setDeleteId(null) }}>{messages.delete}</button>
+                              <button type="button" onClick={() => setDeleteId(null)}>{messages.noteCancel}</button></div>
+                              : <button type="button" className="note-delete" onClick={() => setDeleteId(note.id)}>{messages.delete}</button>}
+                          </div>}
                         </li>
                       ))}
                     </ol>

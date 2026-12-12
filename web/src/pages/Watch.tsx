@@ -2,6 +2,7 @@ import { FileDown, FileText, SkipForward, Star } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, media, type VideoDetail, type VideoOut } from '../api'
 import { Label, Stamps } from '../components/Marks'
+import { hasLocalCard } from '../notes'
 import { CardPanel } from '../components/CardPanel'
 import { NotesPanel } from '../components/Notes'
 import { SaveButton } from '../components/SaveButton'
@@ -137,10 +138,11 @@ export function Watch({ vid }: { vid: string }) {
 
 function WatchPanels({ video }: { video: VideoDetail }) {
   const messages = useT()
+  const hasCard = video.has_card || hasLocalCard(video.id)
   const tabs = [
     ...(video.parts?.length ? [{ id: 'parts', label: messages.parts }] : []),
     { id: 'notes', label: messages.notes },
-    ...(video.has_card ? [{ id: 'card', label: messages.learningCard }] : []),
+    ...(hasCard ? [{ id: 'card', label: messages.learningCard }] : []),
   ]
   const [active, setActive] = useState(tabs[0].id)
   const hasTabs = tabs.length > 1
@@ -160,7 +162,7 @@ function WatchPanels({ video }: { video: VideoDetail }) {
     </div>}
     {video.parts?.length ? <div id="panel-parts" {...panelProps('parts')} className={`watch-panel${active === 'parts' ? ' is-active' : ''}`}><Parts parts={video.parts} /></div> : null}
     <div id="panel-notes" {...panelProps('notes')} className={`watch-panel${active === 'notes' ? ' is-active' : ''}`}><NotesPanel video={video} /></div>
-    {video.has_card && <div id="panel-card" {...panelProps('card')} className={`watch-panel${active === 'card' ? ' is-active' : ''}`} data-card-slot data-bg-ignore><CardPanel video={video} /></div>}
+    {hasCard && <div id="panel-card" {...panelProps('card')} className={`watch-panel${active === 'card' ? ' is-active' : ''}`} data-card-slot data-bg-ignore><CardPanel video={video} /></div>}
   </div>
 }
 

@@ -4,7 +4,7 @@ import type { Note, VideoDetail } from '../api'
 import { clock } from '../format'
 import { useT } from '../i18n'
 import { removeNote, requestShot, saveNote, useNotes, usePendingCount, useStorageFailed } from '../notes'
-import { applyDraft, toggleNoteScope } from './notesEdit'
+import { applyDraft, moveNoteToTime, toggleNoteScope } from './notesEdit'
 
 export function BookmarkButton({ onClick, persistent = false }: { onClick: () => void; persistent?: boolean }) {
   const messages = useT()
@@ -31,6 +31,7 @@ function NoteRow({ note, parts = [] }: { note: Note; parts: VideoDetail['parts']
   const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [text, setText] = useState(note.text)
+  const previousAt = useRef<number | undefined>(undefined)
   const latest = useRef(note)
   latest.current = note
   const draft = useRef<string | null>(null)
@@ -75,9 +76,18 @@ function NoteRow({ note, parts = [] }: { note: Note; parts: VideoDetail['parts']
     {note.shot === 'failed' && <p className="notes-warning">{messages.noteShotFailed(shotReason)}</p>}
     <div className="note-actions">
       {note.shot !== 'ok' && <button type="button" onClick={() => requestShot(note.id)}>{note.shot === 'failed' ? messages.noteRetry : messages.noteShot}</button>}
+      <button type="button" onClick={() => {
+        const player = document.querySelector<HTMLVideoElement>('.watch-stage video')
+        if (!player) return
+        const next = moveNoteToTime(flush(), player.currentTime, parts)
+        previousAt.current = undefined
+        latest.current = next
+        saveNote(next)
+      }}>{messages.noteMoveToNow}</button>
       {part && <button type="button" aria-pressed={note.scope === 'part'} onClick={() => {
         const current = flush()
-        const next = toggleNoteScope(current, part)
+        if (current.scope === 'time') previousAt.current = current.at
+        const next = toggleNoteScope(current, part, null, previousAt.current)
         latest.current = next
         saveNote(next)
       }}>{messages.noteWholePart}</button>}
