@@ -423,3 +423,27 @@ a.section-meta { color: var(--ink-soft); text-decoration: underline; text-underl
 .note-actions button[aria-pressed='true'] { border-color: var(--green); background: var(--manila-deep); }
 .notes-panel .note-delete, .notes-warning { color: var(--warn); }
 .notes-empty { margin: 12px 0; font-size: 14px; }
+
+.learning-card { padding: 14px 18px 10px; overflow-wrap: anywhere; }
+.learning-card header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-bottom: 6px; border-bottom: 1.5px solid var(--manila-ink); }
+.learning-card h2 { font: 600 14px var(--sans); margin: 0; }
+.learning-card header span { font-size: 12px; }
+.learning-card h3 { font: 700 17px/1.4 var(--sans); margin: 0; }
+.learning-card h4 { font: 700 14px/1.4 var(--sans); margin: 0; }
+.learning-card button { min-height: 44px; padding: 8px 10px; border: 0; border-radius: var(--radius); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.learning-card button:hover { background: var(--manila-deep); }
+.card-toggle { text-decoration: underline; text-underline-offset: 3px; }
+.card-prompt { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--manila-line); }
+.card-range { display: inline-block; font-size: 14px; font-weight: 400; }
+.card-beat { display: flex; align-items: baseline; gap: 12px; width: 100%; }
+.card-beat .num { flex: none; }
+.card-hint { color: var(--ink-soft); white-space: pre-wrap; }
+.card-prompt ol { margin: 0; padding-left: 24px; }
+.card-answer, .card-grade, .card-prose { display: grid; gap: 8px; }
+.card-answer label { display: grid; gap: 8px; font-size: 14px; }
+.card-answer textarea { width: 100%; min-height: 100px; padding: 10px; resize: vertical; border: 1px solid var(--manila-line); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: 400 16px/1.6 var(--sans); }
+.card-prose p { margin: 0; white-space: pre-wrap; }
+.card-stale { padding-top: 16px; }
+@media (min-width: 1200px) and (pointer: fine) {
+  html:not(.theater) .watch-panels > #panel-card { flex: 1; }
+}

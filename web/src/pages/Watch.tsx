@@ -2,6 +2,7 @@ import { FileDown, FileText, SkipForward, Star } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, media, type VideoDetail, type VideoOut } from '../api'
 import { Label, Stamps } from '../components/Marks'
+import { CardPanel } from '../components/CardPanel'
 import { NotesPanel } from '../components/Notes'
 import { SaveButton } from '../components/SaveButton'
 import { clock, dayOf } from '../format'
@@ -157,7 +158,7 @@ function WatchPanels({ video }: { video: VideoDetail }) {
     </div>}
     {video.parts?.length ? <div id="panel-parts" className={`watch-panel${active === 'parts' ? ' is-active' : ''}`}><Parts parts={video.parts} /></div> : null}
     <div id="panel-notes" className={`watch-panel${active === 'notes' ? ' is-active' : ''}`}><NotesPanel video={video} /></div>
-    {video.has_card && <div id="panel-card" className={`watch-panel${active === 'card' ? ' is-active' : ''}`} data-card-slot data-bg-ignore />}
+    {video.has_card && <div id="panel-card" className={`watch-panel${active === 'card' ? ' is-active' : ''}`} data-card-slot data-bg-ignore><CardPanel video={video} /></div>}
   </div>
 }
 
