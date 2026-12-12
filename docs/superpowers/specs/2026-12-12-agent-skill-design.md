@@ -43,7 +43,7 @@
 
 - **甲、後台加專用網址，技能附小指令（照並讀）**：字幕切片、找段落都在後台做，小指令只轉送。任何機器連得到就能用，開源出去別人也能用，邏輯集中好測試。代價是要改後台、要上線。**← 使用者選這個**
 - 乙、後台不動，小指令自己抓現有網址、在本機切字幕：不用上線，但邏輯寫在 shell 裡難寫難測，也沒有跨課程搜尋。
-- 丙（刪掉）：直接讀 NAS 檔案。進度在 MSI 的資料庫，NAS 上沒有；而且只有掛著 NAS 的機器能用。
+- 丙（刪掉）：直接讀 NAS 檔案。進度在伺服器的資料庫，NAS 上沒有；而且只有掛著 NAS 的機器能用。
 
 ## 設計
 
@@ -125,8 +125,8 @@
 
 ## 安裝與上線（⚑ 我的決定）
 
-- 這台主力電腦（Pro）要裝好才算完成：把 `skills/course-shelf` 連到 `~/.claude/skills/course-shelf`，並在 `~/.config/course-shelf/agent.env` 寫 `COURSE_SHELF_URL=<課架的 Tailscale 網址>`（私人網址只寫在本機設定，不進 repo）。其他機器這次不裝。
-- 最後驗收：在 Pro 上用 `course-shelf now` 連線上網站，拿到使用者真正的目前影片與字幕。
+- 使用者的主力電腦要裝好才算完成：把 `skills/course-shelf` 連到 `~/.claude/skills/course-shelf`，並在 `~/.config/course-shelf/agent.env` 寫 `COURSE_SHELF_URL=<課架的 Tailscale 網址>`（私人網址只寫在本機設定，不進 repo）。其他機器這次不裝。
+- 最後驗收：在主力電腦上用 `course-shelf now` 連線上網站，拿到使用者真正的目前影片與字幕。
 - 版本：`CHANGELOG.md` 的「未發布」段加一條，照平常用部署工具上線。等使用者用過、認可後才升版號和發佈（跟之前的版本一樣）。
 
 ## 交給實作者決定的
