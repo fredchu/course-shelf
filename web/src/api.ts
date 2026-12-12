@@ -95,27 +95,37 @@ export interface Card {
 export type CardAnswers = Record<string, { answer: string; answer_at: number; grade: string; grade_at: number; stale: boolean }>
 export interface CardData { card: Card; version: number; answers: CardAnswers }
 
-async function write<T>(path: string, method: string, body?: unknown): Promise<T> {
+export class HttpError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function write<T>(path: string, method: string, body?: unknown, timeout = 15000): Promise<T> {
   const res = await fetch(path, {
-    method, signal: AbortSignal.timeout(15000),
+    method, signal: AbortSignal.timeout(timeout),
     headers: { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  if (!res.ok) throw new Error(t().serverStatus(res.status))
+  if (!res.ok) throw new HttpError(res.status, t().serverStatus(res.status))
   return res.json()
 }
 
 export const api = {
-  notes: (filters: { video?: string; course?: string; limit?: number } = {}) => {
+  notes: (filters: { video?: string; course?: string; limit?: number; include_deleted?: boolean | number; includeDeleted?: boolean } = {}) => {
     const query = new URLSearchParams()
-    for (const [key, value] of Object.entries(filters)) if (value !== undefined) query.set(key, String(value))
+    const { includeDeleted, include_deleted, ...rest } = filters
+    for (const [key, value] of Object.entries(rest)) if (value !== undefined) query.set(key, String(value))
+    if (include_deleted ?? includeDeleted) query.set('include_deleted', '1')
     return get<{ notes: Note[] }>(`/api/notes?${query}`)
   },
   putNote: (note: Note) => {
     const { shot, shot_error, orphan, ...body } = note
     return write<{ applied: boolean; note: Note }>(`/api/notes/${encodeURIComponent(note.id)}`, 'PUT', body)
   },
-  requestShot: (id: string) => write<Pick<Note, 'shot' | 'shot_error'>>(`/api/notes/${encodeURIComponent(id)}/shot`, 'POST'),
+  requestShot: (id: string) => write<Pick<Note, 'shot' | 'shot_error'>>(`/api/notes/${encodeURIComponent(id)}/shot`, 'POST', undefined, 70000),
   card: (video: string) => get<CardData>(`/api/cards/${encodeURIComponent(video)}`),
   saveAnswer: (video: string, prompt: string, answer: string, answer_at: number) =>
     write<{ applied: boolean }>(`/api/cards/${encodeURIComponent(video)}/answers/${encodeURIComponent(prompt)}`, 'PUT', { answer, answer_at }),
