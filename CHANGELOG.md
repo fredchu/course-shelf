@@ -11,6 +11,8 @@
 
 - 手機第一次打開播放頁時，聲音從頭播、畫面在續播點，之後怎麼調都對不回來：聲音還沒載到長度就先設了位置。現在等聲音載到長度才跳過去。
   On a phone's first open of the watch page, the sound played from the start while the picture was at the resume point and never lined up: the audio position was set before the audio had loaded its duration. The audio now jumps once its duration is known.
+- 手機上快轉、倒轉或拖進度條後，畫面會停住一陣子才追上聲音：影片先跳到同一點，跳好再追聲音，等於跳兩次。現在影片直接跳到聲音播穩時會到的位置，只跳一次。
+  On phones, after skipping or dragging the progress bar the picture froze for a while before catching up with the sound, because the video seeked to the same point and then chased the sound, seeking twice. The video now seeks once, straight to where the sound will be when it settles.
 
 ## 0.5.0 - 2026-12-12
 

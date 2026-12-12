@@ -163,9 +163,11 @@ export function useBackgroundPlay(
         settle()
         return
       }
-      leading = true
-      settle()
+      // 使用者跳轉：聲音跳到使用者要的點，影片直接改跳到「聲音播穩時會到的位置」，只跳一次。
+      // 以前影片先跳到同一點、跳好再追聲音，等於跳兩次，畫面停住兩次（實機紀錄：跳一次要停 0.5～1.5 秒）
       audio.currentTime = v.currentTime
+      tries = 0
+      chase(lead)
     }
     // 影片跳好時聲音已往前播了一段：影片往前追到聲音的位置，盡量不動聲音（動了就會重播或漏聽）。
     // 跳好後等播穩 1 秒再量（見 onDrift 的 checkAt），還差超過 0.12 秒就再追一次
