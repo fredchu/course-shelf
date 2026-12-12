@@ -1,6 +1,6 @@
 # 課架 AI 助手技能與唯讀介面 設計
 
-日期：2026-12-12　狀態：待使用者確認（審查已過一輪）
+日期：2026-12-12　狀態：已實作並上線（2026-12-12）
 
 ## 為什麼要做
 
@@ -73,7 +73,7 @@
    - 比對影片標題與課程名稱（不分大小寫、包含即可），回傳影片摘要清單，最多 30 筆，最近看過的在前、沒看過的照課程順序。
    - 也比對章節名稱（例：「CH1 重新定義知識管理」）。
    - 用途：使用者用標題的片段找影片時找出 id。
-5. **`GET /api/agent/course/{cid}`**（JSON）⚑ 我的決定（審查時發現的缺口）
+5. **`GET /api/agent/course?c=<課程 id 或名稱>`**（JSON）⚑ 我的決定（審查時發現的缺口；實作時從路徑參數改成查詢參數，因為課程 id 含中文，小指令要用 curl 編碼。完全相同的 id 或名稱優先，再比對片段）
    - sat 課程的影片標題不帶編號，只有章節名稱帶，搜尋找不準「卡片盒第 3 課」。
    - 回傳整門課，照上課順序：每章 `{title, videos}`，每支是影片摘要再加 `number`（全課第幾支，1 起算）與 `number_in_chapter`（該章第幾支，1 起算）。不設上限。
    - `cid` 也接受課程名稱的片段：剛好一門課符合就用它；零門或多門回 404，附上所有課程的 `id` 與名稱讓助手重選。
@@ -96,7 +96,7 @@
 | `course-shelf text <id> [part]` | `/api/agent/text/<id>[?part=n]` |
 | `course-shelf video <id>` | `/api/agent/video/<id>` |
 | `course-shelf search <字詞>` | `/api/agent/search?q=` |
-| `course-shelf course <課程 id 或名稱>` | `/api/agent/course/<cid>` |
+| `course-shelf course <課程 id 或名稱>` | `/api/agent/course?c=` |
 | `course-shelf help` | 用法 |
 
 - 設定：環境變數 `COURSE_SHELF_URL`，或 `~/.config/course-shelf/agent.env` 裡的同名一行；預設 `http://127.0.0.1:8850`。環境變數優先。
