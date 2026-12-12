@@ -1,4 +1,4 @@
-import { CirclePlay, Download, Library, Star } from 'lucide-react'
+import { CirclePlay, Download, Library, NotebookPen, Star } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { api, type CourseOut, type Home as HomeData } from './api'
 import { labelFor, rememberLabels } from './labels'
@@ -6,6 +6,7 @@ import { Course } from './pages/Course'
 import { Home } from './pages/Home'
 import { Saved } from './pages/Saved'
 import { Favorites } from './pages/Favorites'
+import { Notes } from './pages/Notes'
 import { href, onLink, useRoute } from './router'
 import { useSaved } from './offline'
 import { reloadOnce } from './reloadOnce'
@@ -72,6 +73,11 @@ export function App() {
               <RailLabel icon={<Star />}>{messages.favorites}</RailLabel>{favCount > 0 && <span className="rail-meta"><span className="sr-only">{messages.separator}</span>{messages.videos(favCount)}</span>}
             </a>
           </li>
+          <li>
+            <a href={href.notes()} onClick={onLink} aria-current={route.page === 'notes' ? 'page' : undefined}>
+              <RailLabel icon={<NotebookPen />}>{messages.notes}</RailLabel>
+            </a>
+          </li>
           <li><a href={`${href.home()}#courses`} onClick={e => { onLink(e); requestAnimationFrame(() => document.getElementById('courses')?.scrollIntoView()) }}><RailLabel icon={<Library />}>{messages.allCourses}</RailLabel></a></li>
           <li>
             <a href={href.saved()} onClick={onLink} aria-current={route.page === 'saved' ? 'page' : undefined}>
@@ -102,6 +108,7 @@ export function App() {
         )}
         {route.page === 'saved' && <Saved saved={saved} />}
         {route.page === 'favs' && <Favorites data={home} fresh={fresh} error={error} saved={saved} />}
+        {route.page === 'notes' && <Notes />}
       </main>
       <UpdateBanner />
     </div>
