@@ -320,3 +320,15 @@ def test_export_card_stale_answers_and_older_grade(client):
     assert '（批改早於最新答案）' in html
     assert '已不在新版卡' in html
     assert 'old_q' in html and '已移除題的回答' in html and '已移除題的批改' in html
+
+
+@pytest.mark.parametrize('extension', ['zip', 'html'])
+def test_export_all_notes(client, extension):
+    add_note(client)
+    add_note(client, id='note_009', video='gone', course='unknown', text='別門課')
+    response = client.get('/api/notes/export.' + extension + '?all=1')
+    assert response.status_code == 200
+    assert '%E5%85%A8%E9%83%A8%E5%82%99%E8%A8%BB' in response.headers['content-disposition']  # 全部備註
+    body = markdown(client, 'all=1')
+    assert '筆記' in body and '別門課' in body
+    assert client.get('/api/notes/export.' + extension + '?all=1&video=first').status_code == 422

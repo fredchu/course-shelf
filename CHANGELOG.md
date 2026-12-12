@@ -21,6 +21,8 @@
 
 ### 修正 Fixes
 
+- 書籤可以「復原」：按下後播放器左上角的提示留 4 秒，旁邊有「復原」鈕。書籤鈕平常只留播放器下方有字的大鈕（電腦版也是），全螢幕和劇院模式才用控制列上的小鈕，不再同時出現兩顆。學習卡「載入中」和「拿不到」分開說。備註頁改成標題列一顆「全部匯出」加每門課一顆，不再每支影片各一顆；伺服器匯出多了 `all=1`。
+  Bookmarks can be undone from the 4-second notice. The labelled bookmark button under the player is now the only one outside fullscreen and theater mode (desktop included). The learning card tells "loading" apart from "unavailable". The notes page has one "Export all" button plus one per course instead of one per video; the export API accepts `all=1`.
 - 介面審查後的修正：備註頁點時間會從那一刻開始播；學習卡把題目和作答框放在最前面，碰過卡就固定在那一段，影片播到下一段只出一行「換過去」；「備註」分頁標示幾則；備註按鈕改名為「時間改成現在」「套用整段」並改成較輕的文字鈕；黃卡上的灰字改深色以符合對比標準；備註頁失聯備註的刪除鈕補上樣式。
   Fixes from the UI review: times on the notes page now start playback at that moment; the learning card puts questions and the answer box first, stays on the segment you touched and only offers a "switch" line when the video moves on; the Notes tab shows a count; note actions are renamed and lighter; grey text on manila cards now meets contrast; delete buttons for orphaned notes on the notes page are styled.
 - iPhone 倒轉後畫面有時停在同一格不動，聲音和字幕照走（實機重現，H.264、HEVC 都會）：現在連續 2 秒沒畫出新畫面，就自動讓影片原地重跳，還不行就讓影片停一下再播，聲音不受影響。背景播放紀錄也會記下每秒畫出幾格。

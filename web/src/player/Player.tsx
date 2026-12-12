@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { RotateCcw, RotateCw } from 'lucide-react'
 import { api, media, type VideoDetail } from '../api'
 import { BookmarkButton } from '../components/Notes'
-import { addBookmark } from '../notes'
+import { addBookmark, removeNote } from '../notes'
 import { clock } from '../format'
 import { RATES_MENU } from './speed'
 import { maskStuckRemote } from './remoteGuard'
@@ -71,12 +71,12 @@ export function Player({ video, src, subSrc, onProgress }: {
   }, [])
   const [error, setError] = useState('')
   const [fakeFs, setFakeFs] = useState(false)
-  const [flash, setFlash] = useState<{ text: string; n: number; duration: number } | null>(null)
-  const notify = useCallback((text: string, duration = 700) => setFlash(f => ({ text, duration, n: (f?.n ?? 0) + 1 })), [])
+  const [flash, setFlash] = useState<{ text: string; n: number; duration: number; undo?: () => void } | null>(null)
+  const notify = useCallback((text: string, duration = 700, undo?: () => void) => setFlash(f => ({ text, duration, undo, n: (f?.n ?? 0) + 1 })), [])
   const bookmark = useCallback(() => {
     if (!ref.current) return
     const note = addBookmark(video, ref.current.currentTime, video.parts)
-    notify(t().bookmarkAdded(clock(note.at)), 2000)
+    notify(t().bookmarkAdded(clock(note.at)), 4000, () => { removeNote(note); setFlash(null) })
   }, [video, notify])
   useHotkeys(ref, notify, bookmark)
   const [theater, toggleTheater] = useTheater()
@@ -224,7 +224,8 @@ export function Player({ video, src, subSrc, onProgress }: {
         </VideoPlayer>
       </I18nProvider>
       {boost ? <div className="player-flash" role="status">{messages.boosting}</div>
-        : flash && <div className="player-flash" role="status">{flash.text}</div>}
+        : flash && <div className="player-flash" role="status">{flash.text}
+          {flash.undo && <button type="button" className="player-flash-undo" onClick={flash.undo}>{messages.undo}</button>}</div>}
       {error && <p className="player-error" role="alert">{error}</p>}
       {fakeFs && (
         <button className="player-exit" type="button" onClick={() => setFakeFs(false)} aria-label={messages.exitFullscreen} title={messages.exitFullscreen}>

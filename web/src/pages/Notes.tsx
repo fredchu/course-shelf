@@ -7,7 +7,7 @@ import { useT } from '../i18n'
 import { removeNote, useNotes, usePendingCount, useStorageFailed } from '../notes'
 import { href, onLink } from '../router'
 
-type ExportTarget = { kind: 'course' | 'video'; id: string; title: string }
+type ExportTarget = { kind: 'course' | 'all'; id: string; title: string }
 type VideoGroup = { id: string; title: string; orphan: boolean; notes: Note[] }
 type CourseGroup = { id: string; title: string; count: number; videos: VideoGroup[] }
 
@@ -84,7 +84,7 @@ export function Notes() {
 
   const exportQuery = exportTarget
     ? new URLSearchParams({
-        [exportTarget.kind]: exportTarget.id,
+        ...(exportTarget.kind === 'all' ? { all: '1' } : { course: exportTarget.id }),
         subs: subs ? '1' : '0',
         card: card ? '1' : '0',
       }).toString()
@@ -98,6 +98,10 @@ export function Notes() {
           {messages.notesCount(filtered.length)}
           {pending > 0 && <span className="notes-pending" role="status">・{messages.notesPending(pending)}</span>}
         </p>
+        {notes.length > 0 && <button type="button" className="btn btn-ghost notes-export-btn"
+          onClick={() => openExport({ kind: 'all', id: '', title: messages.allNotes })}>
+          <Download size={16} aria-hidden />{messages.exportAllNotes}
+        </button>}
       </div>
 
       {storageFailed && <p className="notice notes-warning" role="alert">{messages.notesStorageFailed}</p>}
@@ -151,14 +155,6 @@ export function Notes() {
                         </h3>
                         {video.orphan && <span className="tag tag-warn">{messages.noteOrphan}</span>}
                       </div>
-                      <button
-                        type="button"
-                        className="btn btn-ghost notes-export-btn"
-                        aria-label={messages.exportNotesFor(video.title)}
-                        onClick={() => openExport({ kind: 'video', id: video.id, title: video.title })}
-                      >
-                        <Download size={16} aria-hidden />{messages.exportNotes}
-                      </button>
                     </header>
 
                     <ol className="notes-list">

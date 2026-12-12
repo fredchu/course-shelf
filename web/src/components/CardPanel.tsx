@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Card, CardAnswers, VideoDetail } from '../api'
 import { clock } from '../format'
 import { useT } from '../i18n'
-import { saveAnswer, useCard, usePendingCount, useStorageFailed } from '../notes'
+import { cardFailed, saveAnswer, useCard, usePendingCount, useStorageFailed } from '../notes'
 
 export function currentSegment(segments: Card['segments'], time: number, editing: string | null = null) {
   // # ponytail: 編輯期間固定一段，失焦才跟隨播放；需要多人草稿時再加入獨立編輯工作階段。
@@ -44,7 +44,7 @@ export function CardPanel({ video }: { video: VideoDetail }) {
       {pending > 0 && <span className="num" role="status">{messages.notesPending(pending)}</span>}
     </header>
     {storageFailed && <p className="notes-warning" role="alert">{messages.notesStorageFailed}</p>}
-    {!data ? <p className="notes-empty" role="status">{messages.cardEmpty}</p> : <>
+    {!data ? <p className="notes-empty" role="status">{cardFailed(video.id) ? messages.cardUnavailable : messages.cardEmpty}</p> : <>
       <button type="button" className="card-toggle" aria-expanded={all} onClick={() => setAll(!all)}>{all ? messages.cardCurrentOnly : messages.cardShowAll}</button>
       {!all && playing && segment && playing.id !== segment.id && <button type="button" className="card-next" onClick={() => setViewId(playing.id)}>
         {messages.cardNextSegment(playing.title)} →</button>}

@@ -137,9 +137,9 @@ def add_note_routes(app, *, require_video, read_parts, state):
             raise HTTPException(404, 'Screenshot not found')
         return FileResponse(path, media_type='image/jpeg', headers={'Cache-Control': 'no-cache'})
 
-    def export_groups(video, course, subs, card):
-        if bool(video) == bool(course):
-            raise HTTPException(422, 'Specify exactly one of video or course')
+    def export_groups(video, course, subs, card, everything=False):
+        if bool(video) + bool(course) + everything != 1:
+            raise HTTPException(422, 'Specify exactly one of video, course or all')
         catalog, store = app.state.catalog, app.state.store
         # Export all notes, not the paginated list endpoint's default 500.
         notes = store.notes(video, course, 2**63 - 1)
@@ -167,7 +167,7 @@ def add_note_routes(app, *, require_video, read_parts, state):
             groups = [group(video, notes)]
             return groups[0]['title'], groups
         selected = next((c for c in catalog.courses if c.id == course), None)
-        if selected is None and not notes:
+        if course and selected is None and not notes:
             raise HTTPException(404, 'Course not found')
         groups = []
         if selected:
@@ -190,10 +190,10 @@ def add_note_routes(app, *, require_video, read_parts, state):
             titles = list(dict.fromkeys(n['video_title'] + '（找不到原影片）' for n in orphans))
             groups.append(dict(title='、'.join(titles), notes=sorted(orphans, key=lambda n: (n['video'], n['at'])),
                                cues=[], card=None, answers={}))
-        return selected.title if selected else notes[0]['course_title'], groups
+        return selected.title if selected else '全部備註' if everything else notes[0]['course_title'], groups
 
-    def export_response(extension, video, course, subs, card):
-        title, groups = export_groups(video, course, subs, card)
+    def export_response(extension, video, course, subs, card, everything=False):
+        title, groups = export_groups(video, course, subs, card, everything)
         # Read once so Markdown references and zip members cannot diverge.
         images = {}
         for group in groups:
@@ -222,13 +222,13 @@ def add_note_routes(app, *, require_video, read_parts, state):
 
     @app.get('/api/notes/export.zip')
     def export_zip(video: str | None = None, course: str | None = None,
-                   subs: bool = False, card: bool = False):
-        return export_response('zip', video, course, subs, card)
+                   subs: bool = False, card: bool = False, all: bool = False):
+        return export_response('zip', video, course, subs, card, all)
 
     @app.get('/api/notes/export.html')
     def export_html(video: str | None = None, course: str | None = None,
-                    subs: bool = False, card: bool = False):
-        return export_response('html', video, course, subs, card)
+                    subs: bool = False, card: bool = False, all: bool = False):
+        return export_response('html', video, course, subs, card, all)
 
     @app.get('/api/notes')
     def list_notes(video: str | None = None, course: str | None = None,

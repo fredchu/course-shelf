@@ -243,10 +243,13 @@ function mergeCard(video: string, data: CardData) {
   memRev += 1
   notify()
 }
+const cardFailures = new Set<string>()
+export function cardFailed(video: string): boolean { return cardFailures.has(video) }
 export function useCard(video: string): CardData | null {
   useSyncExternalStore(subscribe, () => `${readRaw('answers.v1') ?? ''}${SEP}${readRaw(`card.${video}`) ?? ''}${SEP}${memRev}`)
   useEffect(() => {
-    return void api.card(video).then(data => mergeCard(video, data)).catch(() => {})
+    return void api.card(video).then(data => { cardFailures.delete(video); mergeCard(video, data) })
+      .catch(() => { cardFailures.add(video); memRev += 1; notify() })
   }, [video])
   const answersRaw = readRaw('answers.v1')
   const cardRaw = readRaw(`card.${video}`)
