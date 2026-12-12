@@ -145,3 +145,9 @@ kbd {
 @media (max-width: 900px), (pointer: coarse) {
   .watch .vjs-skin .paused-part { bottom: calc(100% + 32px); }
 }
+/* 電腦的劇院模式與全螢幕畫面大，標籤字跟著放大（1440 寬約 19px，最大 24px） */
+@media (min-width: 901px) and (pointer: fine) {
+  :is(html.theater .watch, .stage.is-fs, :fullscreen) .paused-part {
+    font-size: clamp(16px, 1.35vw, 24px); padding: 6px 14px; max-width: min(600px, 80%);
+  }
+}

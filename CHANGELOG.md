@@ -6,6 +6,8 @@
 
 - 有段落的影片，只要工具列出現（播放或暫停都算），進度條目前位置上方就會標出所在段落的標題；滑過或拖動進度條時讓給原本的預覽，手機上排在時間上面。
   For videos with parts, whenever the controls are showing (playing or paused), the current part's title is shown above the progress bar at the playhead. It gives way to the hover preview while pointing at or dragging the bar, and sits above the time on phones.
+- 電腦的劇院模式和全螢幕時，段落標籤的字放大（視窗越寬越大，最大 24 像素）。
+  In theater mode and fullscreen on desktop, the part label uses a larger font that scales with the window, up to 24px.
 
 ## 0.3.2 - 2026-12-11
 
