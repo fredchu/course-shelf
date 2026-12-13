@@ -34,6 +34,15 @@ DEFAULT_SETTINGS = {
 }
 
 
+def chapter_prefixes(layout: dict) -> tuple[str, ...]:
+    prefixes = layout['prefix']
+    if isinstance(prefixes, str):
+        return (prefixes,)
+    if not isinstance(prefixes, list) or not prefixes or any(not isinstance(p, str) for p in prefixes):
+        raise ValueError('chapter_layout.prefix 要是字串或非空的字串陣列')
+    return tuple(prefixes)
+
+
 def load_settings(path: str | None) -> dict:
     """讀設定檔，沒寫的項目用預設值。有指定檔案卻讀不到就直接報錯，不默默改用預設。"""
     settings = dict(DEFAULT_SETTINGS)
@@ -48,6 +57,7 @@ def load_settings(path: str | None) -> dict:
     settings.update(custom)
     if settings['chapter_layout'] is not None:
         settings['chapter_layout'] = {**DEFAULT_SETTINGS['chapter_layout'], **settings['chapter_layout']}
+        chapter_prefixes(settings['chapter_layout'])
     if not any(g.get('default') for g in settings['groups']):
         raise ValueError('設定檔的 groups 要有一類標 default')
     return settings
@@ -160,12 +170,13 @@ def scan(shelf_dir: Path, courses_dir: Path, settings: dict = DEFAULT_SETTINGS) 
         result.courses.extend(courses.values())
 
         for folder in sorted(courses_dir.iterdir()) if layout else ():
-            if not folder.is_dir() or not folder.name.startswith(layout['prefix']):
+            prefix = next((p for p in chapter_prefixes(layout) if folder.name.startswith(p)), None)
+            if not folder.is_dir() or prefix is None:
                 continue
             chapter_file = folder / layout['chapters']
             if not chapter_file.is_file():
                 continue
-            course = Course(folder.name, folder.name.removeprefix(layout['prefix']), layout['group'], [])
+            course = Course(folder.name, folder.name.removeprefix(prefix), layout['group'], [])
             at = lambda key, number: folder / layout[key].format(n=number)
             for chapter_index, (title, entries) in enumerate(parse_chapters(chapter_file.read_text(encoding='utf-8'))):
                 ids = []

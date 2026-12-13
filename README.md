@@ -149,6 +149,7 @@ Optional. Copy `shelf.example.json` to `shelf.json` and point `SHELF_CONFIG` at 
 - `labels`：指定某門課的書標顏色與字；沒列的課自動配色。Per-course label colour and character.
 - `groups`：課程分類，順序就是首頁排序；`prefix`／`ids` 決定哪些課歸這類，`default` 收其他的課，`unit` 是單位字，可以按語言寫，例如 `{"zh-TW": "堂", "en": "lessons"}`。Course groups and their order on the home page; `unit` can be a per-language map.
 - `chapter_layout`：第二種排法的前綴與各檔案位置（`{n}` 是堂號）；設成 `null` 就不讀。Paths for the per-course layout; `null` disables it.
+  `prefix` 可填單一字串或字串陣列（例如 `["sat-", "class-"]`），課程名稱只移除匹配的前綴。`prefix` accepts a string or a list of strings; only the matching prefix is removed from the course title.
 
 ## 同步工具 Sync tool（選用 optional）
 

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import pytest
 
 from shelf.catalog import DEFAULT_SETTINGS, load_settings, parse_chapters, scan
 
@@ -83,6 +84,32 @@ def test_ignores_other_prefixes(tmp_path):
     shelf, courses = roots(tmp_path)
     (courses / 'other-攝影課').mkdir()
     assert scan(shelf, courses).courses == []
+
+
+def test_multiple_chapter_prefixes_preserve_titles_and_ids(tmp_path):
+    shelf, courses = roots(tmp_path)
+    for name in ['sat-Watercolour', 'class-Notes', 'other-Ignore']:
+        folder = courses / name
+        (folder / '影片').mkdir(parents=True)
+        (folder / '章節清單.md').write_text(CHAPTERS)
+        (folder / '影片/1-2.mp4').touch()
+    settings = {**DEFAULT_SETTINGS, 'chapter_layout': {
+        **DEFAULT_SETTINGS['chapter_layout'], 'prefix': ['sat-', 'class-']}}
+    result = scan(shelf, courses, settings)
+    assert result.ok
+    assert {c.id: c.title for c in result.courses} == {
+        'sat-Watercolour': 'Watercolour', 'class-Notes': 'Notes'}
+    assert set(result.videos) == {
+        'h-' + hashlib.sha1(f'{name}/影片/1-2'.encode()).hexdigest()[:12]
+        for name in ['sat-Watercolour', 'class-Notes']}
+
+
+@pytest.mark.parametrize('prefix', [[], ['sat-', 1], 1, None])
+def test_rejects_invalid_chapter_prefixes(tmp_path, prefix):
+    config = tmp_path / 'shelf.json'
+    config.write_text(json.dumps({'chapter_layout': {'prefix': prefix}}))
+    with pytest.raises(ValueError, match='chapter_layout.prefix'):
+        load_settings(str(config))
 
 
 def test_reads_meta_json(tmp_path):

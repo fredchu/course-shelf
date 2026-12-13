@@ -27,7 +27,7 @@ import unicodedata
 
 # 章節清單排法的設定跟後台共用一份（server/shelf/catalog.py）
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'server'))
-from shelf.catalog import DEFAULT_SETTINGS, load_settings  # noqa: E402
+from shelf.catalog import DEFAULT_SETTINGS, chapter_prefixes, load_settings  # noqa: E402
 
 
 VIDEO_EXTENSIONS = {'.mkv', '.mp4', '.webm'}
@@ -396,7 +396,8 @@ def backfill_sat_sound(courses: Path, layout: dict = DEFAULT_SETTINGS['chapter_l
     已有且比影片新就跳過；影片換過就重做。回傳失敗清單。"""
     failed = []
     head, tail = layout['video'].split('{n}')
-    for course in sorted(courses.glob(layout['prefix'] + '*')):
+    prefixes = chapter_prefixes(layout)
+    for course in sorted(c for c in courses.glob('*') if c.is_dir() and c.name.startswith(prefixes)):
         for video in sorted(course.glob(head + '*' + tail)):
             number = video.relative_to(course).as_posix()[len(head):-len(tail) or None]
             target = course / layout['sound'].format(n=number)

@@ -559,3 +559,18 @@ def test_backfill_custom_layout(tmp_path, monkeypatch):
               'video': 'videos/{n}.mp4', 'sound': 'audio/{n}.m4a'}
     assert cs.backfill_sat_sound(tmp_path, layout) == []
     assert (tmp_path / 'course-a' / 'audio' / '1-1.m4a').read_bytes() == b'sound'
+
+
+def test_backfill_multiple_prefixes_once(tmp_path, monkeypatch):
+    seen = []
+
+    def extract(video, target):
+        seen.append(video.parent.parent.name)
+        target.write_bytes(b'sound')
+
+    monkeypatch.setattr(cs, '_extract_sound', extract)
+    for name in ['sat-a', 'class-b', 'other-c']:
+        make(tmp_path, f'{name}/影片/1-1.mp4')
+    layout = {**cs.DEFAULT_SETTINGS['chapter_layout'], 'prefix': ['sat-', 'class-', 's']}
+    assert cs.backfill_sat_sound(tmp_path, layout) == []
+    assert sorted(seen) == ['class-b', 'sat-a']
