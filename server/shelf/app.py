@@ -130,6 +130,16 @@ def create_app() -> FastAPI:
             duration_hint=video.duration_hint,
         )
 
+    def download_bytes(video):
+        """iPhone App 離線下載會用掉的容量：有小檔就下載小檔，再加字幕。只在課程頁與播放頁算（首頁影片多，不逐一讀檔案大小）"""
+        total = 0
+        for path in (video.small or video.file, video.sub):
+            try:
+                total += path.stat().st_size if path else 0
+            except OSError:
+                pass
+        return total
+
     def course_out(catalog, course, progress):
         videos = [video_out(catalog, catalog.videos[vid], progress)
                   for _, ids in course.chapters for vid in ids]
@@ -180,7 +190,8 @@ def create_app() -> FastAPI:
         catalog, progress = app.state.catalog, load_progress()
         course = require_course(catalog, cid)
         return dict(course=course_out(catalog, course, progress), chapters=[
-            dict(title=title, videos=[video_out(catalog, catalog.videos[vid], progress) for vid in ids])
+            dict(title=title, videos=[dict(video_out(catalog, catalog.videos[vid], progress),
+                                           download_bytes=download_bytes(catalog.videos[vid])) for vid in ids])
             for title, ids in course.chapters
         ])
 
@@ -197,7 +208,7 @@ def create_app() -> FastAPI:
         neighbor = lambda nid: video_out(catalog, catalog.videos[nid], progress) if nid else None
         return dict(video_out(catalog, video, progress), prev=prev, next=following,
                     prev_video=neighbor(prev), next_video=neighbor(following), parts=read_parts(video),
-                    has_card=app.state.store.has_card(vid))
+                    has_card=app.state.store.has_card(vid), download_bytes=download_bytes(video))
 
     def read_parts(video):
         """影片裡的段落（點時間跳轉用）：課架影片在資料夾的 parts.json，sat 課在 段落/<堂號>.json。

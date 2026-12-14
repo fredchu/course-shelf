@@ -90,7 +90,9 @@ def test_course_and_navigation(client):
                             course='talks', course_title='講座', chapter=None, date=None,
                             has_sub=True, has_small=False, has_handout=False, has_sound=True,
                             position=0, length=0, watched_at=0, done=False,
-                            stamps=[], fav=False, shelved_at=0.0, duration_hint=None)
+                            stamps=[], fav=False, shelved_at=0.0, duration_hint=None,
+                            download_bytes=108)
+    assert client.get('/api/videos/first').json()['download_bytes'] == 108
     assert client.get('/api/videos/first').json()['prev'] is None
     assert client.get('/api/videos/first').json()['next'] == 'second'
     assert client.get('/api/videos/audio').json()['next'] is None
