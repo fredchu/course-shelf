@@ -41,6 +41,14 @@ A self-hosted shelf for the course and lecture videos you already own: pick up w
    **There is no login.** Anyone who can reach the URL can watch everything. Keep it on your home network or a private network such as Tailscale. **Do not expose it to the public internet.**
 2. **鎖定畫面續播是利用 iPhone 瀏覽器目前的行為做的**，在 iPhone 16 Plus、iOS 27.2.1 實測可用。之後的 iOS 更新可能讓它失效。
    **Lock-screen playback relies on current iOS Safari behaviour** (tested on iPhone 16 Plus, iOS 27.2.1). A future iOS update may break it.
+   想要穩定的背景播放，可以改用 iPhone App（見下一節）。
+   For reliable background playback, use the iPhone app below.
+
+## iPhone App
+
+[course-shelf-ios](https://github.com/fredchu/course-shelf-ios)：連到你自己的課架伺服器的 iPhone 原生 App。用系統播放器，鎖定畫面、背景播放、AirPods 快轉倒轉都穩定；也有離線下載（單集、整章、整門課）、按住兩倍速、段落清單、書籤與備註。不在 App Store 上，要用 Xcode 自己裝。
+
+[course-shelf-ios](https://github.com/fredchu/course-shelf-ios) is a native iPhone app for your own course-shelf server: system-player background and lock-screen playback, offline downloads (a lesson, a chapter or a whole course), hold for 2×, parts and notes. Not on the App Store; build it with Xcode.
 
 ## 快速開始 Quick start
 
