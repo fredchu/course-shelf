@@ -1,6 +1,7 @@
 import { Check, FileText, Play } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, media, type CourseDetail, type CourseOut, type VideoOut } from '../api'
+import { FavStar } from '../components/FavStar'
 import { Label, Stamps } from '../components/Marks'
 import { clock, dayOf, percent } from '../format'
 import type { Saved } from '../offline'
@@ -73,15 +74,17 @@ function Row({ video, today, saved, current }: { video: VideoOut; today: string;
   const length = video.length ? clock(video.length) : video.duration_hint?.replace(/^00:/, '').replace(/^0(?=\d:)/, '') ?? ''
   return (
     <tr className={current ? 'is-current' : video.done ? 'is-done' : undefined}>
-      <th scope="row"><div className="row-title">
-        <a href={href.watch(video.id)} onClick={onLink}>{video.title}</a>
-        <span className="row-tags">
-          {current && <span className="tag">{video.position > 15 ? messages.upToHere : messages.next}</span>}
-          {!video.has_sub && <span className="tag tag-warn">{messages.noSub}</span>}
-          {saved && <span className="tag tag-quiet">{messages.saved}</span>}
-          {video.has_handout && <a className="tag tag-link" href={media.handout(video.id)} target="_blank" rel="noreferrer"><FileText size={12} aria-hidden />{messages.handout}</a>}
-        </span>
-      </div></th>
+      <th scope="row">
+        <FavStar vid={video.id} initial={video.fav} title={video.title}>
+          <a href={href.watch(video.id)} onClick={onLink}>{video.title}</a>
+          <span className="row-tags">
+            {current && <span className="tag">{video.position > 15 ? messages.upToHere : messages.next}</span>}
+            {!video.has_sub && <span className="tag tag-warn">{messages.noSub}</span>}
+            {saved && <span className="tag tag-quiet">{messages.saved}</span>}
+            {video.has_handout && <a className="tag tag-link" href={media.handout(video.id)} target="_blank" rel="noreferrer"><FileText size={12} aria-hidden />{messages.handout}</a>}
+          </span>
+        </FavStar>
+      </th>
       <td className="r num">{length}</td>
       <td><Stamps vid={video.id} days={video.stamps} today={today} /></td>
       <td className="r num status">

@@ -147,8 +147,10 @@ export const api = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ on }),
+      keepalive: true,
+      signal: AbortSignal.timeout(15000),
     })
-    if (!res.ok) throw new Error(t().favoriteFailed(res.status))
+    if (!res.ok) throw new HttpError(res.status, t().favoriteFailed(res.status))
   },
 }
 

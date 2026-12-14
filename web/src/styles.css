@@ -50,7 +50,7 @@ html { -webkit-text-size-adjust: 100%; scrollbar-color: light-dark(rgba(31, 91, 
 a, button, .btn, summary { touch-action: manipulation; }
 .rail, .btn, .tag, .stamp, .stamps, .label, kbd, thead, .save { -webkit-user-select: none; user-select: none; }
 .rail a, .rail img, .btn { -webkit-touch-callout: none; }
-.rail-nav a:active, .loans tbody tr:active, .ledger tbody tr:active { background-color: var(--manila-deep); }
+.rail-nav a:active, .loans tbody tr:active, .ledger tbody tr:active:not(:has(.fav-star:is(:hover, :active))) { background-color: var(--manila-deep); }
 /* 加入主畫面後：上緣不回彈，免得拉下去露出深綠頂欄上方的米白底 */
 @media (display-mode: standalone) { html, body { overscroll-behavior-y: none; } }
 body {
@@ -267,8 +267,8 @@ table { border-collapse: collapse; width: 100%; }
 .loans tbody tr :is(.tag-link, button), .ledger tbody tr :is(.tag-link, button) { position: relative; z-index: 1; }
 /* 日期章是歪的（旋轉會讓它疊到那層上面），點在章上也要算點到這一列 */
 .loans tbody .stamps, .ledger tbody .stamps, .loans tbody .stamp, .ledger tbody .stamp { pointer-events: none; }
-.ledger tbody tr:hover { background: var(--manila-deep); }
-.ledger tbody tr:hover th a, .loans tbody tr:hover th a { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.ledger tbody tr:hover:not(:has(.fav-star:is(:hover, :active))) { background: var(--manila-deep); }
+.ledger tbody tr:hover:not(:has(.fav-star:is(:hover, :active))) th a, .loans tbody tr:hover th a { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 /* 第一欄留內距：滑過時的淺色底不會貼著書標 */
 .loans .c-label { width: 52px; }
 .loans .c-meter { width: 160px; }
@@ -290,6 +290,17 @@ table { border-collapse: collapse; width: 100%; }
 .ledger-wide { margin-top: 0; font-size: 15px; }
 .ledger-wide td:nth-child(3), .ledger-wide thead th:nth-child(3) { width: 34%; }
 .ledger-wide td:nth-child(4) { width: 96px; }
+.row-main { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 6px; }
+.row-body { flex: 1; min-width: 0; }
+.fav-star {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 44px; min-height: 44px; margin: -7px -4px -7px -10px;
+  padding: 0; border: 0; background: transparent; color: var(--manila-ink);
+  cursor: pointer; user-select: none;
+}
+.fav-star[aria-pressed="true"] { color: var(--tab-mark); }
+.fav-star:focus-visible { outline: 2px solid var(--tab-mark); outline-offset: -3px; }
+.ledger-wide .fav-message { display: block; position: relative; z-index: 1; color: var(--manila-ink); }
 .row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .ledger-wide tr.is-done th a { color: var(--manila-ink); font-weight: 400; }
 .ledger-wide tr.is-current { background: var(--manila-deep); }
@@ -303,6 +314,7 @@ table { border-collapse: collapse; width: 100%; }
 
 /* ---------- 窄螢幕（iPhone）：書架欄變成頂部欄 ---------- */
 @media (max-width: 900px) {
+  .course-sheet { padding-inline: 16px; }
   .language-rail { display: none; }
   .language-home { display: flex; }
   /* iPhone 點小於 16px 的選單會自動放大畫面 */

@@ -258,3 +258,33 @@ test('收藏沒網路時排隊：同一支只留最後一次，連上後送出�
   expect(pendingFavorite('gone')).toBeUndefined()
   expect(pendingFavorite('b')).toBe(true)
 })
+
+test('收藏送出前先排隊，成功後清掉，但保留途中變更的選擇', async () => {
+  browser()
+  const { saveFavorite, pendingFavorite, queueFavorite } = await import('./offline')
+  vi.stubGlobal('fetch', async () => {
+    expect(pendingFavorite('a')).toBe(true)
+    return new Response(null, { status: 204 })
+  })
+  await saveFavorite('a', true)
+  expect(pendingFavorite('a')).toBeUndefined()
+  const sending = saveFavorite('a', true)
+  queueFavorite('a', false)
+  await sending
+  expect(pendingFavorite('a')).toBe(false)
+})
+
+test('收藏與補送只有 HttpError 才算拒絕，逾時和其他錯誤保留待送', async () => {
+  browser()
+  const { saveFavorite, pendingFavorite, flushFavorites } = await import('./offline')
+  const { HttpError } = await import('./api')
+  const timeout = new DOMException('timeout', 'TimeoutError')
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(timeout).mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue(new Response(null, { status: 403 })))
+  await expect(saveFavorite('a', false)).rejects.toBe(timeout)
+  expect(pendingFavorite('a')).toBe(false)
+  await flushFavorites()
+  expect(pendingFavorite('a')).toBe(false)
+  await expect(saveFavorite('a', true)).rejects.toBeInstanceOf(HttpError)
+  expect(pendingFavorite('a')).toBeUndefined()
+})

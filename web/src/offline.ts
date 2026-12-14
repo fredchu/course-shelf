@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { api, media, type Progress, type VideoDetail, type VideoOut } from './api'
+import { api, HttpError, media, type Progress, type VideoDetail, type VideoOut } from './api'
 import { pickLatest } from './player/resume'
 import { t } from './i18n'
 
@@ -243,25 +243,42 @@ export async function flushProgress(): Promise<void> {
 }
 // 收藏：沒網路時先記在手機裡（同一支只留最後一次的選擇），連上後再送
 export function queueFavorite(vid: string, on: boolean): void {
-  localStorage.setItem('offline.favs', JSON.stringify({ ...read<Record<string, boolean>>('offline.favs', {}), [vid]: on }))
+  const pending = read<Record<string, boolean>>('offline.favs', {})
+  pending[vid] = on
+  writeFavorites(pending)
+}
+export function clearPendingFavorite(vid: string): void {
+  const pending = read<Record<string, boolean>>('offline.favs', {})
+  delete pending[vid]
+  writeFavorites(pending)
+}
+function writeFavorites(pending: Record<string, boolean>) {
+  try { localStorage.setItem('offline.favs', JSON.stringify(pending)) } catch { /* 儲存空間不足仍可線上送出 */ }
 }
 export function pendingFavorite(vid: string): boolean | undefined {
   return read<Record<string, boolean>>('offline.favs', {})[vid]
+}
+export function saveFavorite(vid: string, on: boolean): Promise<void> {
+  queueFavorite(vid, on)
+  return sendFavorite(vid, on)
+}
+async function sendFavorite(vid: string, on: boolean): Promise<void> {
+  try {
+    await api.favorite(vid, on)
+  } catch (e) {
+    if (e instanceof HttpError && pendingFavorite(vid) === on) clearPendingFavorite(vid)
+    throw e
+  }
+  // 送出途中又按了一次、改成另一個選擇：留著下次送
+  if (pendingFavorite(vid) === on) clearPendingFavorite(vid)
 }
 let flushingFavs: Promise<void> | null = null
 export async function flushFavorites(): Promise<void> {
   if (flushingFavs) return flushingFavs
   flushingFavs = (async () => {
     for (const [vid, on] of Object.entries(read<Record<string, boolean>>('offline.favs', {}))) {
-      try {
-        await api.favorite(vid, on)
-      } catch (e) {
-        if (e instanceof TypeError) continue // 還是連不上，留到下次
-        // 伺服器明確拒絕（例如影片已下架）：不再重送
-      }
-      const current = read<Record<string, boolean>>('offline.favs', {})
-      // 送出途中又按了一次、改成另一個選擇：留著下次送
-      if (current[vid] === on) { delete current[vid]; localStorage.setItem('offline.favs', JSON.stringify(current)) }
+      if (pendingFavorite(vid) !== on) continue
+      try { await sendFavorite(vid, on) } catch { /* 非 HttpError 仍在佇列中 */ }
     }
   })().finally(() => { flushingFavs = null })
   return flushingFavs

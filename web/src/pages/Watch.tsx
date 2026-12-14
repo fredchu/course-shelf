@@ -7,7 +7,8 @@ import { CardPanel } from '../components/CardPanel'
 import { NotesPanel } from '../components/Notes'
 import { SaveButton } from '../components/SaveButton'
 import { clock, dayOf } from '../format'
-import { flushProgress, localMeta, pendingFavorite, queueFavorite, localSrc, localSub, queueProgress, withLocalProgress } from '../offline'
+import { useFavorite } from '../components/FavStar'
+import { flushProgress, localMeta, localSrc, localSub, queueProgress, withLocalProgress } from '../offline'
 import { BackgroundLog, Player } from '../player/Player'
 import { href, onLink } from '../router'
 import { useT, t } from '../i18n'
@@ -176,19 +177,7 @@ function WatchPanels({ video }: { video: VideoDetail }) {
 // 收藏：按了先改畫面，存不到就改回來並說明
 function FavButton({ vid, initial }: { vid: string; initial: boolean }) {
   const messages = useT()
-  // 手機裡還有沒送出的選擇時，以那個為準
-  const [on, setOn] = useState(() => pendingFavorite(vid) ?? initial)
-  const [note, setNote] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const toggle = () => {
-    const next = !on
-    setOn(next)
-    setNote(null); setError(null)
-    api.favorite(vid, next).catch(e => {
-      if (e instanceof TypeError) { queueFavorite(vid, next); setNote(t().favoriteQueued); return }
-      setOn(!next); setError(t().favoriteRejected)
-    })
-  }
+  const { on, toggle, note, error } = useFavorite(vid, initial)
   return (
     <>
       <button type="button" className={`btn btn-ghost fav-btn${on ? ' is-on' : ''}`} aria-pressed={on} onClick={toggle}>
