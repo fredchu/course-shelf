@@ -31,7 +31,8 @@
   --tab-mark: light-dark(var(--green), var(--manila-lit));
   --serif: 'Noto Serif TC', 'Songti TC', serif;
   --sans: 'Noto Sans TC', -apple-system, 'PingFang TC', sans-serif;
-  --num: 'Courier Prime', ui-monospace, monospace;
+  /* 數字旁常接中文（「週日」「更新」）：等寬字沒有中文，要明寫中文備援，iPhone App 裡的網頁才不會顯示成方框 */
+  --num: 'Courier Prime', ui-monospace, 'Noto Sans TC', 'PingFang TC', monospace;
   --rail: 240px;
   --gap: 24px;
   --radius: 6px;
