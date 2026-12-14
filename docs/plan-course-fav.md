@@ -34,6 +34,31 @@ Fred 的話：點進影片頁就會自動播放，只是想收藏也會改掉「
    - 有 `:focus-visible` 外框。
 4. 播放頁的 `FavButton` 不動（它有文字，樣式不同）。邏輯可以共用一個小函式，但不強求。
 
+## 第 2 版：吸收 agy 審查（以本節為準，與上面衝突時照這裡）
+
+1. 版面（P1）：`<th>` 裡改成兩層，不新增 `<td>`（窄螢幕 grid 靠 nth-child）。
+   - 外層 `.row-main`：`display:flex; flex-wrap:nowrap; align-items:flex-start; gap:6px`。不可設 `position`，會截斷 `a::after`。
+   - 左：`FavStar`，`flex:none`。
+   - 右：`.row-body`（`flex:1; min-width:0`），裡面放原本的 `.row-title`；排隊／被拒小字放在 `.row-body` 裡、標題下方另起一行。
+   - `@media (max-width:900px)` 把 `.course-sheet` 左右 padding 縮到 16px。
+2. 深色模式（P1）：開啟時顏色用 `var(--tab-mark)`（淺色深綠、深色亮黃），不用 `--green`。
+3. 共用 hook `useFavorite(vid, initial)`（放 `web/src/components/FavStar.tsx` 並匯出），`FavStar` 與播放頁 `FavButton` 都改用它（`FavButton` 外觀不變）：
+   - 按下：序號 +1、改畫面、**先 `queueFavorite(vid, next)` 再送**（這樣送出途中切到播放頁，`pendingFavorite` 也拿到新值）。
+   - 成功：若 `pendingFavorite(vid) === next` 就 `clearPendingFavorite(vid)`；清掉提示。
+   - 伺服器拒絕（`HttpError`）：同上清掉待送；序號仍是最新才改回原狀並顯示 `favoriteRejected`。
+   - 其他錯誤（連不上、逾時）：留著待送；序號仍是最新才顯示 `favoriteQueued`。
+   - 過期的回應（序號不是最新）不動畫面。
+   - 初始值 `pendingFavorite(vid) ?? !!initial`。
+4. `offline.ts`：新增 `clearPendingFavorite(vid)`；`queueFavorite`／`clearPendingFavorite` 的 `localStorage.setItem` 包 try/catch。`flushFavorites` 判斷改成「`HttpError` 才算拒絕，其他都留著下次送」。補 `offline.test.ts` 測試。
+5. `api.favorite`：非 2xx 丟既有的 `HttpError`；加 `keepalive: true` 與 `AbortSignal.timeout(15000)`。
+6. 無障礙：`aria-label` 固定為新字串 `favoriteLesson(title)`（中文「收藏「標題」」、英文 `Favorite “title”`），狀態只靠 `aria-pressed`。`title` 屬性用 `favorited`／`favorite`（英文單數）。
+7. 點擊範圍 44×44，用負邊距吸收，不把列撐高。按鈕重設：`display:inline-flex; align-items:center; justify-content:center; padding:0; border:0; background:transparent; cursor:pointer; user-select:none`。
+8. 滑過／按住星星時，整列不出現底線與按下底色：用 `:has()` 排除 `.fav-star:hover`／`:active`。
+9. 提示小字：`.ledger-wide` 裡顏色用 `--manila-ink`；`position:relative; z-index:1`，點到不會開影片。
+10. 收藏頁空白說明 `favoritesHelp` 改成提到「課程頁的星星或影片頁的『收藏』」（中英文都改）。
+
+**第 2 版不做（已知限制）**：背景補送完成後提示字不會自動消失；左欄「收藏 N 支」要換頁才更新；別的分頁改了收藏，這頁要重新整理才更新；已下載影片的離線資料裡的收藏狀態不更新。
+
 ## 不做的
 
 - 不改後台、不改 API。
