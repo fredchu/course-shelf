@@ -143,6 +143,12 @@ export function useBackgroundPlay(
     }
     const onPlaying = () => {
       if (!unlocked || hidden()) return
+      // 聲音本來就在播（例如鎖定時一直播、解鎖時 iPhone 自己把影片播起來，可能比「頁面回來」的通知早到）：
+      // 聲音為準，畫面追過去；拉聲音回影片的位置會整段倒回鎖定那一刻（12-14 實機紀錄）
+      if (!audio.paused) {
+        if (!busy() && Math.abs(audio.currentTime - v.currentTime) > 0.2 * rate()) { tries = 0; chase(lead) }
+        return
+      }
       if (!busy()) follow()
       void audio.play().catch(() => {})
     }
@@ -239,8 +245,9 @@ export function useBackgroundPlay(
       if (hidden()) { leading = false; chaseTo = null; checkAt = 0 }
       if (!unlocked || hidden()) return
       // 回到畫面：影片追到聲音播到的位置，跟跳轉時同一套追法
+      // 影片先播起來時 onPlaying 已經發動追趕，不再跳第二次
       tries = 0
-      chase(audio.paused ? 0 : lead)
+      if (chaseTo === null) chase(audio.paused ? 0 : lead)
       if (!audio.paused) void v.play().catch(() => {})
       syncMute()
     }
