@@ -295,6 +295,8 @@ def _unchanged(entry: Entry, output: Path) -> bool:
             return False
         # 字幕改過沒有看 meta.json 記的時間：NAS 收檔時會把檔案時間改成搬檔當下，比了永遠不一樣
         return (output / 'sub.vtt').is_file() == entry.has_sub
+    except PermissionError:
+        raise
     except (OSError, ValueError):
         return False
 
@@ -427,9 +429,16 @@ def sync(root: Path, dest: Path, hevc: bool, dry_run: bool, rules=None) -> SyncR
         return SyncReport(skipped=True)
     report = _scan(root, time.time(), rules)
     for entry in report.entries:
+        if not dry_run:
+            try:
+                unchanged = _unchanged(entry, dest / entry.id)
+            except PermissionError as error:
+                # 背景排程沒有網路磁碟權限時每支都讀不到：當成有變會整批重轉一整天又全部寫不進去
+                report.failed.append(f'讀不到目的地，整批停下（背景排程的 Python 要有完整磁碟取用權）：{error}')
+                break
         if dry_run:
             print(f'{entry.id}\t{entry.course}\t{entry.title}\thas_sub={entry.has_sub}')
-        elif _unchanged(entry, dest / entry.id):
+        elif unchanged:
             report.unchanged += 1
             _backfill_duration(dest / entry.id, entry.kind)
         else:

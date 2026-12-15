@@ -211,6 +211,27 @@ def test_unchanged_output_gets_missing_duration(tmp_path, fake_remux):
     assert json.loads(meta_path.read_text())['duration'] == 3600.5
 
 
+def test_permission_denied_stops_whole_run(tmp_path, fake_remux, monkeypatch):
+    src, dest = tmp_path / 'src', tmp_path / 'dest'
+    dest.mkdir()
+    make(src, 'talk/X.mp4')
+    make(src, 'talk/Y.mp4')
+    cs.sync(src, dest, False, False)
+    calls = len(fake_remux)
+    real_read = Path.read_text
+
+    def denied(self, *args, **kwargs):
+        if self.name == 'meta.json':
+            raise PermissionError(1, 'Operation not permitted', str(self))
+        return real_read(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', denied)
+    report = cs.sync(src, dest, False, False)
+    assert len(fake_remux) == calls
+    assert report.done == 0 and len(report.failed) == 1
+    assert '整批停下' in report.failed[0]
+
+
 def test_subtitle_updates_and_removal(tmp_path, fake_remux):
     src, dest = tmp_path / 'src', tmp_path / 'dest'
     dest.mkdir()
