@@ -4,7 +4,7 @@ import { api, media, type CourseOut, type Home as HomeData, type VideoOut } from
 import { Label, Stamp, Stamps } from '../components/Marks'
 import { SaveButton } from '../components/SaveButton'
 import { clock, dayOf, lastSeen, percent, remaining } from '../format'
-import { latestProgress, type Saved } from '../offline'
+import { isNative, latestProgress, type Saved } from '../offline'
 import { href, onLink } from '../router'
 import { useT, t } from '../i18n'
 import { LanguagePicker } from '../components/LanguagePicker'
@@ -16,7 +16,7 @@ export function Home({ data, fresh, error, saved, loading = false, loadedAt = nu
 }) {
   const messages = useT()
   // 還沒拿到伺服器的新資料：第一屏先列手機裡存好的影片，不必等網路也能馬上點開看
-  const onDevice = fresh ? [] : Object.values(saved)
+  const onDevice = fresh || isNative() ? [] : Object.values(saved)
   const offline = !fresh && error !== null
   if (!data || (offline && onDevice.length)) {
     return (

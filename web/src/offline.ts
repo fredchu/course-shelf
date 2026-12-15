@@ -17,7 +17,44 @@ let savedSnapshot = empty
 function read<T>(key: string, fallback: T): T {
   try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback } catch { return fallback }
 }
+declare global {
+  interface Window {
+    __shelfNativeSaved?: unknown
+    __shelfSetNativeSaved?: (list: unknown) => void
+  }
+}
+
+export function nativeSaved(list: unknown): Record<string, Saved> | null {
+  if (!Array.isArray(list)) return null
+  const result: Record<string, Saved> = {}
+  for (const item of list) {
+    if (item === null || typeof item !== 'object') continue
+    const { id, title, course, course_title, bytes, savedAt, hasSub } = item
+    if (typeof id !== 'string' || !id || id === '__proto__' ||
+        typeof title !== 'string' || typeof course !== 'string' || typeof course_title !== 'string' ||
+        !Number.isFinite(bytes) || bytes < 0 || !Number.isFinite(savedAt) || typeof hasSub !== 'boolean') continue
+    result[id] = { id, title, course, course_title, bytes, savedAt, hasSub }
+  }
+  return result
+}
+
+export function isNative(): boolean {
+  return typeof window !== 'undefined' && Array.isArray(window.__shelfNativeSaved)
+}
+
+let nativeRaw: unknown[] | undefined
+let nativeSnapshot = empty
 function snapshot(): Record<string, Saved> {
+  const raw = typeof window !== 'undefined' ? window.__shelfNativeSaved : undefined
+  if (!Array.isArray(raw)) return localSnapshot()
+  if (raw !== nativeRaw) {
+    nativeRaw = raw
+    nativeSnapshot = nativeSaved(raw) ?? empty
+  }
+  return nativeSnapshot
+}
+
+function localSnapshot(): Record<string, Saved> {
   let raw: string | null = null
   try { raw = localStorage.getItem('offline.videos') } catch { /* 不可用 */ }
   if (raw !== savedRaw) {
@@ -31,6 +68,11 @@ function publish(value: Record<string, Saved>) {
   listeners.forEach(fn => fn())
 }
 if (typeof window !== 'undefined') {
+  window.__shelfSetNativeSaved = list => {
+    if (!Array.isArray(list)) return
+    window.__shelfNativeSaved = list
+    listeners.forEach(fn => fn())
+  }
   window.addEventListener('storage', e => { if (e.key === 'offline.videos' || e.key === null) listeners.forEach(fn => fn()) })
 }
 export function useSaved(): Record<string, Saved> {
@@ -48,7 +90,7 @@ async function clearVideo(id: string) {
   const cache = await caches.open(CACHE)
   const prefix = new URL(path(id, ''), location.origin).href
   await Promise.all((await cache.keys()).filter(k => k.url.startsWith(prefix)).map(k => cache.delete(k)))
-  const next = { ...snapshot() }; delete next[id]; publish(next)
+  const next = { ...localSnapshot() }; delete next[id]; publish(next)
 }
 function spaceError(free: number, size: number) {
   return new Error(t().spaceNeeded(Math.max(1, Math.ceil((size * 1.1 - free) / 1e6))))
@@ -56,7 +98,7 @@ function spaceError(free: number, size: number) {
 export async function saveVideo(v: VideoOut, onProgress: (done: number, total: number) => void): Promise<void> {
   if (!offlineSupported) throw new Error(t().downloadUnsupported)
   return exclusive(v.id, async () => {
-    if (snapshot()[v.id] && await localSrc(v.id)) return
+    if (localSnapshot()[v.id] && await localSrc(v.id)) return
     await clearVideo(v.id) // 舊格式（整支一份）或存到一半的殘留先清掉
     const controller = new AbortController()
     try {
@@ -137,7 +179,7 @@ export async function saveVideo(v: VideoOut, onProgress: (done: number, total: n
       let detail: VideoDetail = { ...v, prev: null, next: null }
       try { detail = await api.video(v.id) } catch { /* 清單上的資料也足夠離線播放 */ }
       await cache.put(path(v.id, 'meta'), new Response(JSON.stringify(detail), { headers: { 'content-type': 'application/json' } }))
-      publish({ ...snapshot(), [v.id]: { id: v.id, title: v.title, course: v.course, course_title: v.course_title, bytes: done, savedAt: Date.now(), hasSub: v.has_sub } })
+      publish({ ...localSnapshot(), [v.id]: { id: v.id, title: v.title, course: v.course, course_title: v.course_title, bytes: done, savedAt: Date.now(), hasSub: v.has_sub } })
       void keepStorage()
       onProgress(done, done)
     } catch (error) {
@@ -170,9 +212,10 @@ async function putChunks(cache: Cache, id: string, stream: ReadableStream<Uint8A
 }
 // 12-11 以前存的是整支一份，在 iPhone 上播會當掉：打開時清掉，空間一起還回來，清單也不再標「手機裡」
 export async function pruneLegacy(): Promise<void> {
+  if (isNative()) return
   if (!offlineSupported) return
   const cache = await caches.open(CACHE)
-  for (const id of Object.keys(snapshot())) {
+  for (const id of Object.keys(localSnapshot())) {
     if (operations.has(id) || await cache.match(path(id, 'video.index'))) continue
     await exclusive(id, () => clearVideo(id))
   }
@@ -191,16 +234,16 @@ export async function removeVideo(id: string): Promise<void> {
   return exclusive(id, () => clearVideo(id))
 }
 export async function localSrc(id: string): Promise<string | null> {
-  if (!offlineSupported || !navigator.serviceWorker.controller || !snapshot()[id]) return null
+  if (!offlineSupported || !navigator.serviceWorker.controller || !localSnapshot()[id]) return null
   // 只認切塊的新格式；舊的整支一份會讓 iPhone 當掉，要刪掉重存
   return await (await caches.open(CACHE)).match(path(id, 'video.index')) ? path(id, 'video') : null
 }
 export async function localSub(id: string): Promise<string | null> {
-  if (!offlineSupported || !navigator.serviceWorker.controller || !snapshot()[id]?.hasSub) return null
+  if (!offlineSupported || !navigator.serviceWorker.controller || !localSnapshot()[id]?.hasSub) return null
   return await (await caches.open(CACHE)).match(path(id, 'sub.vtt')) ? path(id, 'sub.vtt') : null
 }
 export async function localMeta(id: string): Promise<VideoDetail | null> {
-  if (!offlineSupported || !snapshot()[id]) return null
+  if (!offlineSupported || !localSnapshot()[id]) return null
   const hit = await (await caches.open(CACHE)).match(path(id, 'meta'))
   if (!hit) return null
   const v: VideoDetail = await hit.json()

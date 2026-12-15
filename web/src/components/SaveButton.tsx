@@ -1,7 +1,7 @@
 import { Check, Download, LoaderCircle } from 'lucide-react'
 import { useState } from 'react'
 import type { VideoOut } from '../api'
-import { offlineSupported, saveVideo, useSaved } from '../offline'
+import { isNative, offlineSupported, saveVideo, useSaved } from '../offline'
 import { useT } from '../i18n'
 
 export function SaveButton({ video, className = 'btn btn-ghost' }: { video: VideoOut; className?: string }) {
@@ -10,10 +10,10 @@ export function SaveButton({ video, className = 'btn btn-ghost' }: { video: Vide
   const [busy, setBusy] = useState<{ done: number; total: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  if (!offlineSupported) return null
   if (saved) {
     return <span className={`${className} is-saved`} aria-disabled><Check size={16} aria-hidden />{messages.saved}</span>
   }
+  if (isNative() || !offlineSupported) return null
   const start = async () => {
     setError(null)
     setBusy({ done: 0, total: 1 })

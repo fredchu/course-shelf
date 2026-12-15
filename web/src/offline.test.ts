@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import swSource from '../public/sw.js?raw'
 import type { VideoOut } from './api'
-import { mergeQueue, needsSpace } from './offline'
+import { mergeQueue, nativeSaved, needsSpace } from './offline'
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.resetModules() })
 
@@ -38,6 +38,68 @@ function browser() {
   vi.stubGlobal('caches', { open: async () => cache })
   return { storage, entries, cache }
 }
+const a = { id: 'a', title: '第一集', course: 'c', course_title: '課程', bytes: 0, savedAt: 100, hasSub: false }
+const b = { ...a, id: 'b', bytes: 42, hasSub: true }
+
+test('原生清單區分非陣列、空清單與有效影片', () => {
+  expect(nativeSaved({ a })).toBeNull()
+  expect(nativeSaved([])).toEqual({})
+  expect(nativeSaved([a, b])).toEqual({ a, b })
+})
+test('逐筆略過不合法的原生影片，不污染原型', () => {
+  const bad = [{ id: '' }, { id: 1 }, { id: '__proto__' }, { title: null }, { course: 1 },
+    { course_title: false }, { bytes: -1 }, { bytes: Infinity }, { savedAt: NaN }, { hasSub: 0 }]
+  const result = nativeSaved([null, 123, ...bad.map(fields => ({ ...a, ...fields })), b])
+  expect(result).toEqual({ b })
+  expect(Object.getPrototypeOf(result)).toBe(Object.prototype)
+})
+
+// 擷取 useSaved 實際傳給 React 的訂閱與快照函式。
+async function savedStore() {
+  const hook = vi.fn<typeof import('react').useSyncExternalStore>((_, get) => get())
+  vi.doMock('react', async importOriginal => ({ ...await importOriginal<typeof import('react')>(), useSyncExternalStore: hook }))
+  const offline = await import('./offline')
+  vi.doUnmock('react')
+  offline.useSaved()
+  const [subscribe, snapshot] = hook.mock.calls[0]
+  return { subscribe, snapshot, offline }
+}
+test('原生快照依陣列參考固定，只有有效推送才通知並更新', async () => {
+  const { storage } = browser()
+  storage.set('offline.videos', JSON.stringify({ b }))
+  window.__shelfNativeSaved = []
+  const { subscribe, snapshot, offline } = await savedStore()
+  expect(offline.isNative()).toBe(true)
+  const empty = snapshot()
+  expect(empty).toEqual({})
+  expect(snapshot()).toBe(empty)
+  const listener = vi.fn(snapshot)
+  const unsubscribe = subscribe(listener)
+  window.__shelfSetNativeSaved!([a])
+  const current = snapshot()
+  expect(current).toEqual({ a })
+  expect(snapshot()).toBe(current)
+  expect(listener).toHaveReturnedWith(current)
+  window.__shelfSetNativeSaved!(null)
+  expect(snapshot()).toBe(current)
+  expect(listener).toHaveBeenCalledTimes(1)
+  unsubscribe()
+  window.__shelfSetNativeSaved!([])
+  expect(snapshot()).toEqual({})
+  expect(listener).toHaveBeenCalledTimes(1)
+  await offline.pruneLegacy()
+  expect(storage.get('offline.videos')).toBe(JSON.stringify({ b }))
+})
+test('沒有原生陣列時使用瀏覽器帳本', async () => {
+  const { storage } = browser()
+  storage.set('offline.videos', JSON.stringify({ a }))
+  const { snapshot, offline } = await savedStore()
+  expect(snapshot()).toEqual({ a })
+  window.__shelfNativeSaved = { b }
+  expect(offline.isNative()).toBe(false)
+  expect(snapshot()).toEqual({ a })
+})
+
 const video = { id: 'a', title: '測試', course: 'c', course_title: '課程', has_sub: true, has_small: true, position: 0, length: 100, watched_at: 0 } as VideoOut
 function downloads(failSub = false) {
   return vi.fn(async (input: string, options?: RequestInit) => {
