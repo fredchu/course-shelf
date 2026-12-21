@@ -39,7 +39,9 @@ export function App() {
   useEffect(() => {
     const back = () => { if (document.visibilityState === 'visible') setTick(t => t + 1) }
     document.addEventListener('visibilitychange', back)
-    return () => document.removeEventListener('visibilitychange', back)
+    // iOS App 關掉播放畫面後呼叫這個重抓進度，不用重新載入整頁（整頁重載會閃一下）
+    window.__shelfRefresh = () => setTick(t => t + 1)
+    return () => { document.removeEventListener('visibilitychange', back); delete window.__shelfRefresh }
   }, [])
 
   // 每次回到首頁或課程頁就重抓，進度與日期章才會是最新的；播放頁只在還沒有資料時抓一次（左欄要用）
@@ -99,7 +101,7 @@ export function App() {
       <main className="main">
         {route.page === 'home' && <Home data={home} fresh={fresh} error={error} saved={saved}
           loading={loading} loadedAt={loadedAt} onRefresh={() => setTick(t => t + 1)} />}
-        {route.page === 'course' && <Course cid={route.cid} saved={saved} courses={courses} />}
+        {route.page === 'course' && <Course cid={route.cid} saved={saved} courses={courses} tick={tick} />}
         {route.page === 'watch' && (
           <LoadFailed key={route.vid}>
             <Suspense fallback={<div className="page"><p className="loading" role="status">{messages.loadingVideo}</p></div>}>

@@ -21,6 +21,7 @@ declare global {
   interface Window {
     __shelfNativeSaved?: unknown
     __shelfSetNativeSaved?: (list: unknown) => void
+    __shelfRefresh?: () => void
   }
 }
 

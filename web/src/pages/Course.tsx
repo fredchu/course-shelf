@@ -1,5 +1,5 @@
 import { Check, FileText, Play } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, media, type CourseDetail, type CourseOut, type VideoOut } from '../api'
 import { FavStar } from '../components/FavStar'
 import { Label, Stamps } from '../components/Marks'
@@ -8,17 +8,20 @@ import type { Saved } from '../offline'
 import { href, onLink } from '../router'
 import { useT, unitFor } from '../i18n'
 
-export function Course({ cid, saved, courses }: { cid: string; saved: Record<string, Saved>; courses: CourseOut[] }) {
+export function Course({ cid, saved, courses, tick = 0 }: { cid: string; saved: Record<string, Saved>; courses: CourseOut[]; tick?: number }) {
   const messages = useT()
   const [data, setData] = useState<CourseDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const shown = useRef<string | null>(null)
   useEffect(() => {
     let live = true
-    setData(null)
+    // 換課程才清空；同一門課重抓（tick 加一）時舊內容留著，換新資料時畫面不會閃
+    if (shown.current !== cid) setData(null)
+    shown.current = cid
     api.course(cid).then(d => { if (live) { setData(d); setError(null) } })
       .catch(e => { if (live) setError(String(e.message || e)) })
     return () => { live = false }
-  }, [cid])
+  }, [cid, tick])
 
   const known = courses.find(c => c.id === cid)
   if (error) return <div className="page"><p className="notice" role="alert">{messages.courseFailed}{error}{messages.period}<a href={href.home()} onClick={onLink}>{messages.home}</a></p></div>
