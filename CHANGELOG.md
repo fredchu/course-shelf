@@ -1,5 +1,12 @@
 # 更新紀錄 Changelog
 
+## 未發布 Unreleased
+
+### 修正 Fixes
+
+- 同步工具挑字幕時，定稿（`_2c_final`）一律先於原始聽寫：資料夾只有一支影片時，就算定稿檔名跟影片不同名也會先用定稿。
+  The sync tool now always prefers final subtitles (`_2c_final`) over the raw transcript: in a single-video folder, the final file is used even when its name does not match the video's.
+
 ## 0.7.0 - 2026-12-13
 
 ### 新增 Features

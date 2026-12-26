@@ -33,12 +33,11 @@ from shelf.catalog import DEFAULT_SETTINGS, chapter_prefixes, load_settings  # n
 VIDEO_EXTENSIONS = {'.mkv', '.mp4', '.webm'}
 # .wav 是字幕流程的中間檔，不算課程
 AUDIO_EXTENSIONS = {'.m4a', '.mp3', '.aac', '.opus', '.ogg'}
-SUBTITLE_SUFFIXES = (
-    '_2c_final_fixed.srt', '_2c_final.srt', '_zh-TW_corrected.srt', '.srt', '_zh-TW.srt',
-    '.zh-TW.vtt', '.zh.vtt', '.vtt',
-)
-# 舊資料夾的字幕用資料夾名當檔名，跟影片檔名對不上；資料夾只有一支影片時才用這些
-LOOSE_SUFFIXES = ('_2c_final_fixed.srt', '_2c_final.srt', '_zh-TW_corrected.srt', '_zh-TW.srt')
+# 定稿一律先於其他字幕（跟影片同名的 .srt 多半是原始聽寫）
+FINAL_SUFFIXES = ('_2c_final_fixed.srt', '_2c_final.srt')
+OTHER_SUFFIXES = ('_zh-TW_corrected.srt', '.srt', '_zh-TW.srt', '.zh-TW.vtt', '.zh.vtt', '.vtt')
+# 有些字幕用資料夾名當檔名，跟影片檔名對不上；資料夾只有一支影片時才用定稿和這些
+LOOSE_OTHER_SUFFIXES = ('_zh-TW_corrected.srt', '_zh-TW.srt')
 SETTLE_SECONDS = 600
 
 
@@ -79,15 +78,16 @@ class SyncReport:
 
 def pick_subtitle(folder: Path, stem: str, only_media: bool = False) -> Path | None:
     """Match only this video's stem, never another video's or a review track."""
-    for suffix in SUBTITLE_SUFFIXES:
-        candidate = folder / (stem + suffix)
-        if candidate.is_file():
-            return candidate
-    if only_media:
-        for suffix in LOOSE_SUFFIXES:
-            found = sorted(p for p in folder.iterdir() if p.is_file() and p.name.endswith(suffix))
-            if found:
-                return max(found, key=lambda p: p.stat().st_mtime)
+    for exact, loose in ((FINAL_SUFFIXES, FINAL_SUFFIXES), (OTHER_SUFFIXES, LOOSE_OTHER_SUFFIXES)):
+        for suffix in exact:
+            candidate = folder / (stem + suffix)
+            if candidate.is_file():
+                return candidate
+        if only_media:
+            for suffix in loose:
+                found = sorted(p for p in folder.iterdir() if p.is_file() and p.name.endswith(suffix))
+                if found:
+                    return max(found, key=lambda p: p.stat().st_mtime)
     return None
 
 

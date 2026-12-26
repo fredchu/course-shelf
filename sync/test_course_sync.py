@@ -357,6 +357,17 @@ def test_loose_subtitle_when_single_video(tmp_path):
     assert e.title == '2Q2026-季度回顧'
 
 
+def test_loose_final_beats_raw_with_video_name(tmp_path):
+    """原始聽寫跟影片同名、定稿用資料夾名：要拿定稿。同名的定稿還是最優先。"""
+    raw = make(tmp_path, 'X [abc].srt')
+    final = make(tmp_path, 'X_2c_final.srt')
+    assert cs.pick_subtitle(tmp_path, 'X [abc]', only_media=True) == final
+    # 資料夾有好幾支影片時，不能確定定稿是誰的
+    assert cs.pick_subtitle(tmp_path, 'X [abc]') == raw
+    exact = make(tmp_path, 'X [abc]_2c_final.srt')
+    assert cs.pick_subtitle(tmp_path, 'X [abc]', only_media=True) == exact
+
+
 def test_same_file_in_two_folders_is_one(tmp_path):
     for name, video in (('A', 'X [abc123].webm'), ('A-OCR', 'X.webm')):
         folder = tmp_path / name
